@@ -1,0 +1,11 @@
+{
+  "hostel":       {"name": "Hostel Administration",      "email": "hostel.office@university.edu.pk", "head_email": "hostel.manager@university.edu.pk"},
+  "it_network":   {"name": "IT Services",                "email": "it.helpdesk@university.edu.pk",   "head_email": "it.manager@university.edu.pk"},
+  "maintenance":  {"name": "Estate & Maintenance",       "email": "maintenance@university.edu.pk",   "head_email": "estate.manager@university.edu.pk"},
+  "transport":    {"name": "Transport Office",           "email": "transport@university.edu.pk",     "head_email": "transport.manager@university.edu.pk"},
+  "cafeteria":    {"name": "Cafeteria Management",       "email": "cafeteria@university.edu.pk",     "head_email": "cafeteria.committee@university.edu.pk"},
+  "academics":    {"name": "Academic Office",            "email": "academics@university.edu.pk",     "head_email": "registrar@university.edu.pk"},
+  "security":     {"name": "Campus Security",            "email": "security@university.edu.pk",      "head_email": "chief.security@university.edu.pk"},
+  "other":        {"name": "Complaint Office (General)", "email": "complaints@university.edu.pk",    "head_email": "director.admin@university.edu.pk"},
+  "confidential": {"name": "Confidential Cases Officer", "email": "focal.person@university.edu.pk",  "head_email": "harassment.committee@university.edu.pk"}
+}

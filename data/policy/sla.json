@@ -1,0 +1,18 @@
+{
+  "_note": "Sample SLA values (to be set by the university's Director Administration). Resolution deadline in hours. Critical uses calendar hours (24/7); other levels use working hours (Mon-Fri 09:00-17:00 PKT, excluding holidays).",
+  "default_hours": {"critical": 2, "high": 8, "medium": 24, "low": 56},
+  "category_overrides": {
+    "academics": {"high": 16, "medium": 40, "low": 80},
+    "cafeteria": {"low": 80},
+    "transport": {"high": 8}
+  },
+  "department_first_response_hours": {"default": 4, "critical": 0.5},
+  "review_queue_hours": 4,
+  "escalation_ladder": [
+    {"fraction": 0.75, "level": 1, "notify": "handler",  "label": "SLA warning (75%)"},
+    {"fraction": 1.00, "level": 2, "notify": "head",     "label": "SLA breached - escalated to department head"},
+    {"fraction": 1.50, "level": 3, "notify": "admin",    "label": "SLA breached by 50% - escalated to administration"}
+  ],
+  "auto_close_after_working_hours": 40,
+  "working_hours": {"start": 9, "end": 17, "days": [0, 1, 2, 3, 4]}
+}

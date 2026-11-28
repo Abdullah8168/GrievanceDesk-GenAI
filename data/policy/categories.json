@@ -1,0 +1,11 @@
+{
+  "_note": "Category taxonomy (labelling guideline section 1). Each category maps to exactly one primary department. required_fields must be present before a non-critical complaint is assigned.",
+  "hostel":      {"department": "hostel",      "required_fields": [],                 "auto_route": true,  "description": "Room allocation, warden, hostel rules, roommates, hostel fees, hostel mess food."},
+  "it_network":  {"department": "it_network",  "required_fields": ["system_or_place"], "auto_route": true,  "description": "WiFi/internet, LMS, student portal, lab computers, software, printers, projectors."},
+  "maintenance": {"department": "maintenance", "required_fields": ["location"],        "auto_route": true,  "description": "Physical repairs anywhere (electricity, wiring, water, plumbing, AC, fans, lifts, furniture, gas), even inside hostels."},
+  "transport":   {"department": "transport",   "required_fields": ["route"],           "auto_route": true,  "description": "University buses, routes, drivers, timings, bus condition."},
+  "cafeteria":   {"department": "cafeteria",   "required_fields": [],                 "auto_route": true,  "description": "Campus cafeteria/canteen food, prices, hygiene, seating."},
+  "academics":   {"department": "academics",   "required_fields": ["course"],          "auto_route": false, "description": "Grades, marks, courses, instructors, timetable, exams."},
+  "security":    {"department": "security",    "required_fields": ["location"],        "auto_route": false, "description": "Theft, intruders, unguarded gates, safety threats that are not personal harassment."},
+  "other":       {"department": "other",       "required_fields": [],                 "auto_route": false, "description": "Anything that does not fit a category; always reviewed by the complaint office."}
+}
