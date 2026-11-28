@@ -636,6 +636,8 @@ def main():
     ap.add_argument("--skip-tests", action="store_true")
     ap.add_argument("--quick", action="store_true",
                     help="fewer LLM calls (free-tier friendly): no zero-shot run, 15 routing cases, 8 drafts")
+    ap.add_argument("--triage-llm-only", action="store_true",
+                    help="LLM for triage stages (uses cached predictions); routing/drafting/injection without LLM")
     args = ap.parse_args()
     if args.quick:
         args.agent_n, args.draft_n = min(args.agent_n, 15), min(args.draft_n, 8)
@@ -660,6 +662,10 @@ def main():
     for fn in (category_component, urgency_component, sensitivity_component, extraction_component):
         comps.append(fn(systems))
         print(" ", comps[-1]["name"], "done")
+    triage_model = config.LLM_MODEL
+    if args.triage_llm_only and use_llm:
+        use_llm = False
+        config.LLM_API_KEY, config.LLM_BASE_URL = "", "https://disabled.invalid/v1"
     print("[linking]");   comps.append(linking_component())
     print("[routing]");   comps.append(routing_component(use_llm, args.agent_n))
     print("[retrieval]"); comps.append(retrieval_component())
@@ -668,8 +674,9 @@ def main():
     if not args.skip_tests:
         print("[tests]");  comps.append(functional_component())
     result = {"generated_at": datetime.now().isoformat(timespec="seconds"),
-              "config": {"large_model": config.LLM_MODEL if use_llm else "(LLM not used)",
-                         "small_model": config.LLM_SMALL_MODEL if use_llm else "(LLM not used)",
+              "config": {"large_model": triage_model if (use_llm or args.triage_llm_only) else "(LLM not used)",
+                         "small_model": config.LLM_SMALL_MODEL if (use_llm or args.triage_llm_only) else "(LLM not used)",
+                         "note": "LLM used for stages 1-4; stages 5-9 measured without LLM calls" if args.triage_llm_only else "",
                          "embed_model": config.EMBED_MODEL if embeddings.available() else "TF-IDF fallback",
                          "data": "synthetic (real complaints are reported separately once collected)"},
               "components": comps}
