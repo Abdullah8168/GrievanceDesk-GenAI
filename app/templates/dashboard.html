@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Staff console - GrievanceDesk{% endblock %}
+{% block content %}
+<meta http-equiv="refresh" content="20">
+<h1>Staff console</h1>
+<p class="muted">AI: {% if llm %}{{ model }}{% else %}not configured (keyword fallback + rule routing){% endif %} ·
+  Routing mode: {% if auto %}auto-route high-confidence routine complaints{% else %}<b>recommend</b> (staff confirm every route){% endif %}
+  {% if user.role == 'sensitive_officer' %}· <span class="pill conf">You see confidential complaints only</span>{% endif %}
+  {% if user.role == 'dept_handler' %}· showing {{ dept_name(user.department) }} only{% endif %}</p>
+<div class="grid" style="margin-bottom:16px">
+  {% for k, (label, _) in queues.items() %}
+  <a class="stat {% if k == queue %}on{% endif %}" href="/dashboard?queue={{ k }}"><div class="n">{{ counts[k] }}</div><div class="l">{{ label }}</div></a>
+  {% endfor %}
+</div>
+<div class="card">
+  <form method="get" class="row" style="max-width:640px;margin-bottom:12px">
+    <input type="hidden" name="queue" value="{{ queue }}">
+    <input name="q" value="{{ q }}" placeholder="Search text / location">
+    <select name="category"><option value="">All categories</option>
+      {% for cat in categories %}<option value="{{ cat }}" {% if cat==category %}selected{% endif %}>{{ cat }}</option>{% endfor %}</select>
+    <button class="secondary" style="flex:0">Filter</button>
+  </form>
+  <table>
+    <tr><th>ID</th><th>Complaint</th><th>Category</th><th>Urgency</th><th>Location</th><th>Department</th><th>Status</th><th>Deadline</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/ticket/{{ r.id }}">GD-{{ r.id }}</a></td>
+      <td><a href="/ticket/{{ r.id }}" style="color:inherit;text-decoration:none" dir="auto">{{ r.summary or r.text[:90] }}</a>
+          <div class="muted">{{ r.source }} · {{ r.language or '' }} · {{ r.created_at[:16].replace('T',' ') }}
+          {% if r.issue_id %}· <span class="pill">issue #{{ r.issue_id }}</span>{% endif %}
+          {% if r.sensitive %}· <span class="pill conf">confidential</span>{% endif %}
+          {% if r.injection_flag %}· <span class="pill esc">injection?</span>{% endif %}</div></td>
+      <td>{{ r.category or '…' }}{% if r.secondary_categories %}<div class="muted">+{{ r.secondary_categories|join(', ') }}</div>{% endif %}</td>
+      <td>{% if r.urgency %}<span class="pill u-{{ r.urgency }}">{{ r.urgency }}</span>{% endif %}</td>
+      <td>{{ r.location or '—' }}</td>
+      <td>{% if r.department %}{{ dept_name(r.department) }}{% elif r.recommended_department %}<span class="muted">AI suggests: {{ dept_name(r.recommended_department) }} ({{ r.confidence }})</span>{% else %}—{% endif %}</td>
+      <td><span class="pill s-{{ r.status }}">{{ r.status }}</span>{% if r.sla_level and r.sla_level >= 2 %} <span class="pill esc">escalated</span>{% endif %}</td>
+      <td class="muted">{{ (r.sla_due or ('paused' if r.status == 'AWAITING_INFO' else ''))[:16].replace('T',' ') }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">Nothing in this queue.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:720px;margin:auto">
+  <h1>Submit a complaint</h1>
+  <p class="muted">Write in English, اردو or Roman Urdu. You will get a private tracking link. You can also email your
+    complaint with the word "complaint" in the subject. Complaints about harassment, discrimination or personal
+    matters are sent only to the university's confidential cases officer.</p>
+  <form method="post" action="/submit" enctype="multipart/form-data">
+    <p><label>Your complaint<br><textarea name="text" rows="6" required dir="auto"
+       placeholder="e.g. Hostel 4 mein kal raat se bijli nahi hai"></textarea></label></p>
+    <div class="row">
+      <p><label>Name (optional)<br><input name="name"></label></p>
+      <p><label>Email (for updates)<br><input name="email" type="email"></label></p>
+    </div>
+    <p><label>Photos / screenshots / documents (optional, JPG/PNG/WEBP/PDF, max 5 MB each)<br>
+       <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></label></p>
+    <button type="submit">Submit complaint</button>
+  </form>
+</div>
+{% endblock %}

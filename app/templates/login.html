@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Staff login - GrievanceDesk{% endblock %}
+{% block content %}
+<div class="card" style="max-width:420px;margin:40px auto">
+  <h1>Staff login</h1>
+  {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <p><label>Username<br><input name="username" required autofocus></label></p>
+    <p><label>Password<br><input name="password" type="password" required></label></p>
+    <button>Log in</button>
+  </form>
+  <p class="muted" style="margin-top:16px">Demo accounts: <b>office</b>/office123 (complaint office),
+    <b>maintenance</b>/maintenance123 (department handler; also it_network, hostel, transport, cafeteria, academics,
+    security, other), <b>officer</b>/officer123 (confidential cases), <b>admin</b>/admin123.</p>
+</div>
+{% endblock %}

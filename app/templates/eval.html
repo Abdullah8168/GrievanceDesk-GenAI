@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}AI Evaluation - GrievanceDesk{% endblock %}
+{% macro table(systems) %}
+  {% set keys = [] %}
+  {% for s in systems %}{% for k in s.metrics %}{% if k not in keys %}{% set _ = keys.append(k) %}{% endif %}{% endfor %}{% endfor %}
+  <div style="overflow-x:auto"><table>
+    <tr><th>System</th>{% for k in keys %}<th>{{ k }}</th>{% endfor %}</tr>
+    {% for s in systems %}<tr><td><b>{{ s.name }}</b></td>{% for k in keys %}<td>{{ s.metrics.get(k, '—') }}</td>{% endfor %}</tr>{% endfor %}
+  </table></div>
+{% endmacro %}
+{% block content %}
+<h1>AI component evaluation</h1>
+{% if not r %}
+  <div class="card"><p>No results yet. Run <code>python -m eval.run_eval</code>.</p></div>
+{% else %}
+<p class="muted">Generated {{ r.generated_at }} · main model {{ r.config.large_model }} · small model {{ r.config.small_model }} · embeddings {{ r.config.embed_model }} · data: {{ r.config.data }}</p>
+<div class="card"><b>Contents:</b> {% for comp in r.components %}<a href="#c{{ loop.index }}">{{ comp.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+{% for comp in r.components %}
+<div class="card" id="c{{ loop.index }}">
+  <h2>{{ comp.name }} <span class="muted">(n = {{ comp.n }})</span></h2>
+  {% if comp.description %}<p class="muted">{{ comp.description }}</p>{% endif %}
+  {{ table(comp.systems) }}
+  {% for b in comp.breakdowns or [] %}
+    <h2 style="margin-top:14px;font-size:14px">{{ b.title }}</h2>
+    {{ table(b.systems) }}
+  {% endfor %}
+  {% if comp.error_analysis %}
+  <h2 style="margin-top:16px;font-size:14px">Error analysis</h2>
+  <table>
+    <tr><th>Cause</th><th>Count</th><th>Examples</th><th>Planned fix</th></tr>
+    {% for e in comp.error_analysis %}
+    <tr><td>{{ e.cause }}</td><td>{{ e.count }}</td>
+        <td>{% for ex in e.examples %}<div class="muted" dir="auto" style="margin-bottom:4px">{{ ex }}</div>{% endfor %}</td>
+        <td>{{ e.fix }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

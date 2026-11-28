@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Complaint GD-{{ c.id }} - GrievanceDesk{% endblock %}
+{% block content %}
+{% if c.status in ['SUBMITTED','TRIAGED'] %}<meta http-equiv="refresh" content="3">{% endif %}
+<div style="max-width:820px;margin:auto">
+{% if new %}<div class="flash ok">Complaint received. <b>Bookmark this page</b> - it is your private tracking link.</div>{% endif %}
+{% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+<div class="card">
+  <h1>Complaint GD-{{ c.id }} <span class="pill s-{{ c.status }}">{{ c.status.replace('_',' ') }}</span></h1>
+  <p dir="auto" style="font-size:16px">{{ c.text }}</p>
+  <table class="kv">
+    <tr><td>Handled by</td><td>{% if c.sensitive %}Confidential cases officer (restricted access){% elif c.department %}{{ dept_name(c.department) }}{% elif c.status == 'PENDING_REVIEW' %}Complaint office (reviewing){% else %}—{% endif %}</td></tr>
+    <tr><td>Expected by</td><td>{% if c.sla_due %}{{ c.sla_due[:16].replace('T',' ') }} UTC{% if hours_left is not none %} <span class="muted">({{ '%.1f'|format(hours_left) }} working hours left)</span>{% endif %}{% elif c.status == 'AWAITING_INFO' %}Paused until you reply{% else %}—{% endif %}</td></tr>
+    <tr><td>Submitted</td><td>{{ c.created_at[:16].replace('T',' ') }} UTC</td></tr>
+    {% if c.issue_id and not c.sensitive %}<tr><td>Linked issue</td><td>Others reported the same problem; it is handled together (your complaint keeps its own status).</td></tr>{% endif %}
+  </table>
+</div>
+
+{% if c.status == 'AWAITING_INFO' %}
+<div class="card">
+  <h2>We need more information</h2>
+  {% if pending_fields %}<ul>{% for f in pending_fields %}<li>{{ field_labels.get(f, f) }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="/track/{{ c.tracking_token }}/reply" enctype="multipart/form-data">
+    <textarea name="text" rows="3" required dir="auto" placeholder="e.g. Room 214, Block C"></textarea>
+    <p><input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></p>
+    <button>Send information</button>
+  </form>
+</div>
+{% elif c.status == 'RESOLVED' %}
+<div class="card">
+  <h2>The department marked this complaint as resolved. Is the problem actually fixed?</h2>
+  <form method="post" action="/track/{{ c.tracking_token }}/confirm">
+    <p><textarea name="comment" rows="2" placeholder="Optional comment"></textarea></p>
+    <div class="row" style="max-width:420px">
+      <button name="fixed" value="yes">Yes, it is fixed</button>
+      <button name="fixed" value="no" class="danger">No, reopen it</button>
+    </div>
+  </form>
+</div>
+{% elif c.status not in ['CLOSED'] %}
+<div class="card">
+  <h2>Add a message or photo</h2>
+  <form method="post" action="/track/{{ c.tracking_token }}/reply" enctype="multipart/form-data">
+    <textarea name="text" rows="2" required dir="auto"></textarea>
+    <p><input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></p>
+    <button class="secondary">Send</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Messages</h2>
+  {% for m in messages %}
+    <div class="msg {{ m.direction }}"><span class="muted">{{ 'You' if m.direction == 'in' else 'GrievanceDesk' }} · {{ m.ts[:16].replace('T',' ') }}</span>
+      <div dir="auto" style="white-space:pre-wrap">{{ m.body }}</div></div>
+  {% else %}<p class="muted">No messages yet.</p>{% endfor %}
+</div>
+<div class="card">
+  <h2>History</h2>
+  <table>{% for a in timeline %}<tr><td class="muted" style="width:150px">{{ a.ts[:16].replace('T',' ') }}</td>
+    <td>{{ a.action.replace('status:','Status: ').replace('->',' → ').replace('_',' ') }}</td>
+    <td class="muted">{% if a.action.startswith('status') or a.action.startswith('linked') %}{{ a.detail if 'confidential' not in a.detail else '' }}{% endif %}</td></tr>{% endfor %}</table>
+</div>
+</div>
+{% endblock %}

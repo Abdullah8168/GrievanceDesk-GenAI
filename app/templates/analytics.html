@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Analytics - GrievanceDesk{% endblock %}
+{% block content %}
+<h1>Analytics</h1>
+<p class="muted">Confidential complaints are excluded ({{ a.sensitive_count }} handled separately by the confidential cases officer).</p>
+<div class="grid" style="margin-bottom:16px">
+  <div class="stat"><div class="n">{{ a.total }}</div><div class="l">Complaints</div></div>
+  {% for s in ['PENDING_REVIEW','AWAITING_INFO','ASSIGNED','IN_PROGRESS','RESOLVED','CLOSED','REOPENED'] %}
+  <div class="stat"><div class="n">{{ a.by_status.get(s, 0) }}</div><div class="l">{{ s }}</div></div>{% endfor %}
+  <div class="stat"><div class="n">{{ a.auto_routed }}/{{ a.reviewed }}</div><div class="l">Auto-routed / reviewed</div></div>
+</div>
+<div class="two">
+  <div class="card">
+    <h2>By department</h2>
+    {% set mx = (a.by_dept|map(attribute='total')|max) if a.by_dept else 1 %}
+    <table><tr><th>Department</th><th>Volume</th><th></th><th>Overdue</th><th>Escalated</th><th>Avg resolution (h)</th></tr>
+    {% for d in a.by_dept %}<tr><td>{{ d.name }}</td><td>{{ d.total }}</td><td style="width:30%"><div class="bar" style="width:{{ 100*d.total/mx }}%"></div></td>
+      <td>{{ d.overdue }}</td><td>{{ d.escalated }}</td><td>{{ d.avg_resolution_h if d.avg_resolution_h is not none else '—' }}</td></tr>{% endfor %}</table>
+  </div>
+  <div class="card">
+    <h2>Most reported locations</h2>
+    <table>{% for l, n in a.top_locations %}<tr><td>{{ l }}</td><td>{{ n }}</td></tr>{% else %}<tr><td class="muted">No data</td></tr>{% endfor %}</table>
+  </div>
+</div>
+<div class="two">
+  <div class="card">
+    <h2>Recurring issues (linked duplicates)</h2>
+    <table>{% for i in a.issues %}<tr><td>#{{ i.id }}</td><td>{{ i.title }}</td><td>{{ i.location or '' }}</td><td>{{ i.n }} reports</td><td>{{ i.status }}</td></tr>{% else %}<tr><td class="muted">No recurring issues yet</td></tr>{% endfor %}</table>
+  </div>
+  <div class="card">
+    <h2>By category / language</h2>
+    <table>{% for k, n in a.by_cat %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    <p class="muted">{% for k, n in a.by_lang %}{{ k }}: {{ n }} {% endfor %}</p>
+  </div>
+</div>
+<div class="card">
+  <h2>Staff corrections of AI output</h2>
+  <p class="muted">Used to measure live AI accuracy and find recurring errors. Accuracy here = share of triaged complaints whose field was never corrected ({{ corr.triaged }} triaged).</p>
+  <div class="row">{% for f, acc in corr.accuracy.items() %}<div class="stat"><div class="n">{{ acc }}%</div><div class="l">{{ f }} accuracy</div></div>{% else %}<p class="muted">No corrections yet.</p>{% endfor %}</div>
+  {% if corr.pairs %}<h2 style="margin-top:12px">Most frequent corrections</h2>
+  <table><tr><th>Field</th><th>AI said</th><th>Staff changed to</th><th>Times</th></tr>
+  {% for (f, ai, new), n in corr.pairs %}<tr><td>{{ f }}</td><td>{{ ai }}</td><td>{{ new }}</td><td>{{ n }}</td></tr>{% endfor %}</table>{% endif %}
+</div>
+{% endblock %}

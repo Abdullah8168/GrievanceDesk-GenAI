@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}GD-{{ c.id }} - GrievanceDesk{% endblock %}
+{% block content %}
+{% if c.status in ['SUBMITTED', 'TRIAGED'] %}<meta http-equiv="refresh" content="3">{% endif %}
+{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+{% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
+<h1>GD-{{ c.id }} <span class="pill s-{{ c.status }}">{{ c.status }}</span>
+  {% if c.sensitive %}<span class="pill conf">CONFIDENTIAL</span>{% endif %}
+  {% if c.sla_level %}<span class="pill esc">escalation level {{ c.sla_level }}</span>{% endif %}
+  {% if c.urgency %}<span class="pill u-{{ c.urgency }}">{{ c.urgency }}</span>{% endif %}</h1>
+<div class="two">
+<div>
+  <div class="card">
+    <h2>Complaint</h2>
+    <p style="font-size:16px;white-space:pre-wrap" dir="auto">{{ c.full_text }}</p>
+    <p class="muted">From {{ c.sender_name or 'anonymous' }} {{ ('<' ~ c.sender_email ~ '>') if c.sender_email else '' }} via {{ c.source }} · {{ c.created_at }}</p>
+    {% if c.injection_flag %}<div class="warn">⚠ This complaint contains text that looks like instructions to the AI. It was treated as data and sent to staff review.</div>{% endif %}
+    {% for a in attachments %}
+      <div style="margin-top:8px">{% if a.content_type.startswith('image/') %}<a href="/attachments/{{ a.id }}"><img src="/attachments/{{ a.id }}" style="max-width:240px;border-radius:6px;border:1px solid var(--line)"></a>{% else %}<a href="/attachments/{{ a.id }}">📎 {{ a.filename }}</a>{% endif %}</div>
+    {% endfor %}
+  </div>
+
+  {% if c.status == 'PENDING_REVIEW' and user.role in ['admin','complaint_office','sensitive_officer'] %}
+  <div class="card" style="border-color:#f3d27a">
+    <h2>Review routing</h2>
+    <p>AI recommends <b>{{ dept_name(c.recommended_department) }}</b>{% if c.cc_departments %} (CC: {% for d in c.cc_departments %}{{ dept_name(d) }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %} · confidence {{ c.confidence }}</p>
+    <p class="muted">Why review: {{ c.review_reason }}</p>
+    <form method="post" action="/ticket/{{ c.id }}/assign">
+      <div class="row">
+        <label>Primary department<select name="department">{% for k, d in departments().items() if k != 'confidential' or user.role in ['admin','sensitive_officer'] %}<option value="{{ k }}" {% if k == c.recommended_department %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+        <label>CC departments<select name="cc" multiple size="3">{% for k, d in departments().items() if k != 'confidential' %}<option value="{{ k }}" {% if k in c.cc_departments %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+      </div>
+      <p><input name="note" placeholder="Note (optional)"></p>
+      <button>Assign</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if not c.sensitive %}
+  <div class="card">
+    <h2>Reply assistant <span class="muted">(RAG over current SOPs and approved past resolutions · staff approval required)</span></h2>
+    {% if c.draft_flags %}<div class="warn"><b>Promise guard:</b> the draft contains commitments not found in the cited sources:
+      <ul style="margin:6px 0">{% for f in c.draft_flags %}<li>“{{ f.text }}” - {{ f.reason }}</li>{% endfor %}</ul>Edit them, or tick the box below if you confirm they are approved.</div>{% endif %}
+    <form method="post" action="/ticket/{{ c.id }}/reply">
+      <textarea name="body" rows="6" dir="auto">{{ c.draft_reply or '' }}</textarea>
+      <p class="row" style="justify-content:space-between"><label style="flex:3"><input type="checkbox" name="ack"> I reviewed all timelines and commitments in this reply</label>
+      <button style="flex:1">Send to complainant</button></p>
+    </form>
+    {% for s in c.draft_sources %}
+      <div class="src {% if s.used %}used{% endif %}"><b>[{{ s.id }}]</b> {{ s.source }} / {{ s.section }} <span class="muted">v{{ s.version }} · score {{ s.score }}{% if s.used %} · cited{% endif %}</span><br>{{ s.text }}</div>
+    {% else %}<p class="muted">No source passed the relevance threshold.</p>{% endfor %}
+  </div>
+  {% else %}
+  <div class="card"><h2>Reply</h2><p class="muted">AI drafting is disabled for confidential complaints.</p>
+    <form method="post" action="/ticket/{{ c.id }}/reply"><textarea name="body" rows="5"></textarea><p><label><input type="checkbox" name="ack" checked> reviewed</label> <button>Send to complainant</button></p></form></div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Conversation</h2>
+    {% for m in messages %}
+      <div class="msg {{ m.direction }}"><span class="muted">{{ m.direction == 'in' and 'Complainant' or (m.sender or 'GrievanceDesk') }} · {{ m.channel }} · {{ m.ts[:16].replace('T',' ') }}{% if not m.public %} · internal{% endif %}{% if m.subject %} · {{ m.subject }}{% endif %}</span>
+      <div style="white-space:pre-wrap" dir="auto">{{ m.body }}</div></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div>
+  <div class="card">
+    <h2>AI triage</h2>
+    <table class="kv">
+      <tr><td>Category</td><td>{{ c.category }}{% if c.secondary_categories %} <span class="muted">+ {{ c.secondary_categories|join(', ') }}</span>{% endif %}</td></tr>
+      <tr><td>Urgency</td><td>{{ c.urgency }}</td></tr>
+      <tr><td>Location</td><td>{{ c.location or '—' }}</td></tr>
+      <tr><td>Extracted</td><td class="muted">{% for k, v in c.extracted.items() if v %}{{ k }}: {{ v }}<br>{% endfor %}</td></tr>
+      <tr><td>Missing</td><td>{{ c.required_missing|join(', ') or '—' }}{% if c.info_requests %} <span class="muted">({{ c.info_requests }} request(s) sent)</span>{% endif %}</td></tr>
+      <tr><td>Language</td><td>{{ c.language }}</td></tr>
+      <tr><td>Summary</td><td>{{ c.summary }}</td></tr>
+      <tr><td>Sensitive</td><td>{{ 'yes - ' ~ (c.sensitivity_reason or '') if c.sensitive else 'no' }}</td></tr>
+      <tr><td>Confidence</td><td>AI {{ c.llm_confidence }} · routing {{ c.confidence }} · keyword baseline: {{ c.keyword_category }}</td></tr>
+      <tr><td>Department</td><td>{{ dept_name(c.department) if c.department else '—' }}{% if c.cc_departments %}<div class="muted">CC: {% for d in c.cc_departments %}{{ dept_name(d) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td></tr>
+      <tr><td>Route mode</td><td>{{ c.route_mode or '—' }} <span class="muted">{{ c.routing_method or '' }}</span></td></tr>
+      <tr><td>Triage</td><td class="muted">{{ c.triage_method }} {{ c.triage_model or '' }} · {{ c.triage_latency_ms }} ms</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>SLA</h2>
+    <table class="kv">
+      <tr><td>Deadline</td><td>{{ (c.sla_due or ('paused' if c.sla_paused_remaining is not none else '—'))[:16].replace('T',' ') }}{% if c.sla_hours %} <span class="muted">({{ c.sla_hours }} {{ 'calendar' if c.sla_calendar == 'calendar' else 'working' }} h)</span>{% endif %}</td></tr>
+      <tr><td>Remaining</td><td>{% if hours_left is not none %}{{ '%.1f'|format(hours_left) }} h{% else %}—{% endif %}</td></tr>
+      <tr><td>Dept response</td><td>{{ (c.dept_response_due or '—')[:16].replace('T',' ') }}{% if c.first_response_at %} <span class="muted">responded {{ c.first_response_at[:16].replace('T',' ') }}</span>{% endif %}</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Actions</h2>
+    {% if targets %}
+    <form method="post" action="/ticket/{{ c.id }}/transition">
+      <div class="row"><select name="to">{% for t in targets %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <p><textarea name="note" rows="2" placeholder="Note / resolution summary / question to complainant"></textarea></p>
+      <button>Change status</button>
+    </form>
+    {% else %}<p class="muted">No status changes available for your role.</p>{% endif %}
+    {% if c.issue_id and c.status in ['ASSIGNED','IN_PROGRESS','REOPENED'] %}
+    <form method="post" action="/ticket/{{ c.id }}/resolve-issue" style="margin-top:10px">
+      <input type="hidden" name="note" value="The reported problem has been fixed.">
+      <button class="secondary">Resolve whole issue #{{ c.issue_id }} ({{ issue_members|length + 1 }} complaints)</button>
+    </form>{% endif %}
+    {% if c.status in ['RESOLVED','CLOSED'] and not c.sensitive %}
+    <form method="post" action="/ticket/{{ c.id }}/reference" style="margin-top:10px">
+      <button class="secondary">{{ 'Remove from' if c.reference_approved else 'Approve as' }} RAG reference</button></form>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Correct AI output</h2>
+    <form method="post" action="/ticket/{{ c.id }}/correct" class="row">
+      <select name="field" style="flex:1"><option>category</option><option>urgency</option><option>location</option><option>sensitive</option>{% if user.role != 'dept_handler' %}<option>department</option>{% endif %}</select>
+      <input name="value" placeholder="new value" style="flex:2">
+      <button class="secondary" style="flex:0">Save</button>
+    </form>
+    <p class="muted">Categories: {{ categories|join(', ') }} · urgency: {{ urgencies|join(', ') }} · sensitive: 1/0 · departments: {{ departments().keys()|join(', ') }}</p>
+    {% for k in corrections %}<div class="muted">{{ k.ts[:16] }} {{ k.username }}: {{ k.field }} {{ k.ai_value }} → {{ k.new_value }}</div>{% endfor %}
+  </div>
+
+  {% if links or issue_members %}
+  <div class="card">
+    <h2>Linked complaints</h2>
+    {% for m in issue_members %}<div><a href="/ticket/{{ m.id }}">GD-{{ m.id }}</a> <span class="pill">same issue</span> <span class="pill s-{{ m.status }}">{{ m.status }}</span> {{ m.summary }}</div>{% endfor %}
+    {% for l in links if l.type == 'related' %}<div><a href="/ticket/{{ l.b_id if l.a_id == c.id else l.a_id }}">GD-{{ l.b_id if l.a_id == c.id else l.a_id }}</a> <span class="pill">related</span> {{ l.summary }} <span class="muted">{{ l.reason }}</span></div>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+</div>
+<div class="card">
+  <h2>Audit trail</h2>
+  <table>
+    <tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Detail</th></tr>
+    {% for a in audit %}<tr><td class="muted">{{ a.ts[5:19].replace('T',' ') }}</td><td>{{ a.actor }}</td><td>{{ a.action }}</td><td><pre>{{ a.detail[:600] }}</pre></td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}
