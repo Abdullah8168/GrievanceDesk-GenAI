@@ -10,6 +10,7 @@ and our own address; rate-limit inbound per sender and outbound per recipient; c
 If EMAIL_ENABLED is false, mail is not sent but is recorded (simulation mode) so the workflow can still be demoed."""
 import email
 import imaplib
+import logging
 import re
 import smtplib
 import threading
@@ -21,6 +22,7 @@ from email.utils import make_msgid, parseaddr
 
 from . import config, db
 
+log = logging.getLogger(__name__)
 TAG_RE = re.compile(r"\bGD-(\d+)\b", re.I)
 NOREPLY_RE = re.compile(r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce)", re.I)
 
@@ -173,7 +175,7 @@ def poll_inbox_once(on_new, on_reply) -> int:
             ids.update(data[0].split())
         for num in sorted(ids):
             _, msg_data = imap.fetch(num, "(RFC822)")
-            print("[email]", handle_inbound(email.message_from_bytes(msg_data[0][1]), on_new, on_reply))
+            log.info("inbound email: %s", handle_inbound(email.message_from_bytes(msg_data[0][1]), on_new, on_reply))
             imap.store(num, "+FLAGS", "\\Seen")
             n += 1
     return n
@@ -181,7 +183,7 @@ def poll_inbox_once(on_new, on_reply) -> int:
 
 def start_inbox_poller(on_new, on_reply) -> None:
     if not (config.EMAIL_ENABLED and config.EMAIL_USER and config.EMAIL_PASS):
-        print("[email] inbox polling disabled (EMAIL_ENABLED=false or credentials missing)")
+        log.info("inbox polling disabled (EMAIL_ENABLED=false or credentials missing)")
         return
 
     def loop():
@@ -189,8 +191,8 @@ def start_inbox_poller(on_new, on_reply) -> None:
             try:
                 poll_inbox_once(on_new, on_reply)
             except Exception as e:  # noqa: BLE001
-                print(f"[email] poll error: {e}")
+                log.exception("inbox poll failed: %s", e)
             time.sleep(config.IMAP_POLL_SECONDS)
 
     threading.Thread(target=loop, daemon=True, name="imap-poller").start()
-    print(f"[email] polling {config.EMAIL_USER} every {config.IMAP_POLL_SECONDS}s")
+    log.info("polling inbox every %ss", config.IMAP_POLL_SECONDS)

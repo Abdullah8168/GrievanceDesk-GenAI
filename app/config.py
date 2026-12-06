@@ -60,6 +60,9 @@ SLA_SCALE = float(os.getenv("SLA_SCALE", "1.0"))  # e.g. 0.0167: hours behave li
 SLA_CHECK_SECONDS = int(os.getenv("SLA_CHECK_SECONDS", "30"))
 SLA_CALENDAR_HOURS_ONLY = _bool("SLA_CALENDAR_HOURS_ONLY", False)  # demo: ignore working hours/holidays
 
+# ---- Logging ----
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+
 # ---- Security / storage ----
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 DB_PATH = Path(os.getenv("DB_PATH", str(ROOT / "grievancedesk.db")))

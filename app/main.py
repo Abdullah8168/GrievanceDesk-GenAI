@@ -1,5 +1,6 @@
 """FastAPI app: public complaint portal + tracking page, staff console (role-based), REST API, analytics, eval."""
 import json
+import logging
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -11,6 +12,9 @@ from pydantic import BaseModel, Field
 
 from . import agent, analytics, auth, config, db, emailer, lifecycle, linking, pipeline, sla
 
+logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -19,8 +23,8 @@ async def lifespan(_app: FastAPI):
     config.UPLOAD_DIR.mkdir(exist_ok=True)
     sla.start_monitor()
     emailer.start_inbox_poller(pipeline.handle_email_new, pipeline.handle_email_reply)
-    print(f"[startup] LLM configured: {config.llm_configured()} ({config.LLM_MODEL}); "
-          f"auto-routing: {config.AUTO_ROUTE_ENABLED}; email: {config.EMAIL_ENABLED}")
+    log.info("startup: LLM configured=%s (%s); auto-routing=%s; email=%s", config.llm_configured(),
+             config.LLM_MODEL, config.AUTO_ROUTE_ENABLED, config.EMAIL_ENABLED)
     yield
 
 
