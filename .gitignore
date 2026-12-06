@@ -15,6 +15,7 @@ results/cache/
 
 # Documents kept outside version control
 *.pdf
+!submission/paper/GrievanceDesk_paper.pdf
 
 # Local editor and assistant tooling
 CLAUDE.md
