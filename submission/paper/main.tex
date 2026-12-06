@@ -222,7 +222,7 @@ Reply & RAG draft with citations & Version and department filters; promise guard
 Table~\ref{tab:ai-code} summarises the division of work.
 
 \textbf{Triage.} An open-weight LLM, \texttt{gpt-oss-120b} \cite{openai2025gptoss} served by Groq, receives a system
-prompt with the category rules and a written urgency guideline, seven worked examples in the three languages, and the
+prompt with the category rules and a written urgency guideline, eight worked examples in the three languages (seven in the evaluated version), and the
 complaint wrapped in \texttt{<complaint>} tags and declared to be data. It returns category, secondary categories,
 urgency, a sensitivity flag, location, route, course, system, language, an English summary and a confidence score.
 The output must validate against a typed schema; an invalid answer is returned to the model once with the error, and
@@ -359,8 +359,9 @@ and complete the System Usability Scale \cite{brooke1996sus}.
 
 \section{Demonstration Scenario}
 
-The demonstration uses the public deployment with seeded sample complaints and covers the main workflows and the
-difficult cases.
+The demonstration covers the main workflows and the difficult cases with seeded sample complaints. The public
+deployment has no LLM key and shows the keyword and rule fallback; the AI steps below are shown on a local run with
+an LLM key.
 \begin{enumerate}
 \item \textbf{Roman Urdu complaint.} A student submits ``Hostel 4 mein kal raat se bijli nahi hai'' (no electricity
 in Hostel 4 since last night) and receives a tracking page. In the staff console the complaint office sees category
