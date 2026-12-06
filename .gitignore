@@ -1,8 +1,23 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Local configuration and credentials (only the template is tracked)
 .env
+.env.*
+!.env.example
+
+# Runtime data
 *.db
 uploads/
 results/cache/
-.pytest_cache/
+
+# Documents kept outside version control
+*.pdf
+
+# Local editor and assistant tooling
+CLAUDE.md
+.claude/
+.vscode/
+.idea/
