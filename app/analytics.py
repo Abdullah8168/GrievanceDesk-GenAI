@@ -174,6 +174,92 @@ def resolution_by_department(start: datetime | None = None, end: datetime | None
             "definition": RESOLUTION_DEFINITION}
 
 
+def last_full_week(now: datetime | None = None) -> str:
+    return week_key(_monday(now or datetime.now(UTC)) - timedelta(days=7))
+
+
+def weekly_report(week: str | None = None, days: int = 30, now: datetime | None = None) -> dict:
+    """Summary of one ISO week (default: the last full week). Confidential complaints are excluded.
+    New recurring location = at least 2 complaints in the `days` days before the week ends, but fewer than 2 in the
+    `days` days before it started (so a complaint of this week made it recurring). Raises ValueError for a bad week."""
+    now = now or datetime.now(UTC)
+    start = week_start(week or last_full_week(now))
+    end = start + timedelta(days=7)
+    rows = db.query("SELECT category, urgency, status, department, recommended_department FROM complaints "
+                    "WHERE sensitive = 0 AND created_at >= ? AND created_at < ?", (_iso(start), _iso(end)))
+    prev = db.one("SELECT COUNT(*) n FROM complaints WHERE sensitive = 0 AND created_at >= ? AND created_at < ?",
+                  (_iso(start - timedelta(days=7)), _iso(start)))["n"]
+    before = {r["key"] for r in recurring_locations(days, now=start - timedelta(seconds=1))}
+    new_recurring = [r for r in recurring_locations(days, now=end - timedelta(seconds=1)) if r["key"] not in before]
+    corr = db.query("SELECT k.field, k.ai_value, k.new_value FROM corrections k JOIN complaints c "
+                    "ON c.id = k.complaint_id WHERE c.sensitive = 0 AND k.ts >= ? AND k.ts < ?",
+                    (_iso(start), _iso(end)))
+    deps, by_urg = config.departments(), Counter(r["urgency"] or "pending" for r in rows)
+    return {"week": week_key(start), "start": start.date().isoformat(),
+            "end": (end - timedelta(days=1)).date().isoformat(), "partial": end > now,
+            "prev_week": week_key(start - timedelta(days=7)), "next_week": week_key(end) if end <= now else None,
+            "total": len(rows), "prev_total": prev, "change": len(rows) - prev,
+            "open": sum(r["status"] in lifecycle.OPEN_STATES for r in rows),
+            "by_category": Counter(r["category"] or "pending" for r in rows).most_common(),
+            "by_urgency": [(u, by_urg[u]) for u in [*reversed(config.URGENCIES), "pending"] if by_urg[u]],
+            "by_department": [(deps.get(k, {}).get("name", k), n)
+                              for k, n in Counter(_dept(r) for r in rows).most_common()],
+            "new_recurring": new_recurring, "recurring_days": days,
+            "resolution": resolution_by_department(start, end, now),
+            "corrections": {"total": len(corr), "per_field": Counter(r["field"] for r in corr).most_common(),
+                            "pairs": Counter((r["field"], r["ai_value"], r["new_value"])
+                                             for r in corr).most_common(10)},
+            "generated_at": _iso(now)}
+
+
+def _md(v) -> str:
+    return "-" if v is None else str(v).replace("|", "\\|").replace("\n", " ")
+
+
+def _md_table(head: list[str], rows: list) -> list[str]:
+    if not rows:
+        return ["_None._", ""]
+    return ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head),
+            *("| " + " | ".join(_md(v) for v in row) + " |" for row in rows), ""]
+
+
+def _signed(n: int) -> str:
+    return f"+{n}" if n > 0 else str(n)
+
+
+def weekly_report_markdown(r: dict) -> str:
+    """The weekly report as Markdown, for pasting into an email."""
+    res, corr = r["resolution"], r["corrections"]
+    o = res["overall"]
+    lines = [f"# GrievanceDesk weekly report {r['week']}", "",
+             f"{r['start']} to {r['end']} (Monday-Sunday, Pakistan time)"
+             f"{', week still running' if r['partial'] else ''}. Confidential complaints are excluded.", "",
+             "## Totals", "",
+             f"- Complaints submitted: {r['total']} (previous week {r['prev_total']}, {_signed(r['change'])})",
+             f"- Still open from this week: {r['open']}",
+             f"- Resolved during the week: {o['resolved']} (median {_md(o['median_h'])} h, "
+             f"90th percentile {_md(o['p90_h'])} h, SLA met {_md(o['sla_pct'])}%)",
+             f"- Open and overdue now: {o['overdue']}",
+             f"- New recurring locations: {len(r['new_recurring'])}", "",
+             "## By category", "", *_md_table(["Category", "Complaints"], r["by_category"]),
+             "## By urgency", "", *_md_table(["Urgency", "Complaints"], r["by_urgency"]),
+             "## By department", "", *_md_table(["Department", "Complaints"], r["by_department"]),
+             f"## New recurring locations (2+ complaints in {r['recurring_days']} days)", "",
+             *_md_table(["Location", "Complaints", "Open", "Categories", "Linked issues", "Last report (UTC)"],
+                        [[x["location"], x["count"], x["open"], ", ".join(f"{c} ({n})" for c, n in x["categories"]),
+                          x["issues"], x["last_seen"][:16].replace("T", " ")] for x in r["new_recurring"]]),
+             "## Resolution time by department (resolved this week)", "",
+             *_md_table(["Department", "Resolved", "Median h", "P90 h", "Median h from assignment", "SLA met %",
+                         "Open overdue now"],
+                        [[d["name"], d["resolved"], d["median_h"], d["p90_h"], d["median_from_assign_h"], d["sla_pct"],
+                          d["overdue"]] for d in res["departments"]]),
+             f"## Staff corrections of AI output ({corr['total']})", "",
+             *_md_table(["Field", "AI said", "Staff changed to", "Times"],
+                        [[f, ai, new, n] for (f, ai, new), n in corr["pairs"]]),
+             "---", f"Definitions: {res['definition']}", ""]
+    return "\n".join(lines)
+
+
 def summary() -> dict:
     rows = db.list_complaints("sensitive = 0", limit=100000)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")

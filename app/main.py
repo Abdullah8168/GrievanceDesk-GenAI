@@ -294,12 +294,31 @@ def attachment(request: Request, aid: int):
     return FileResponse(a["path"], media_type=a["content_type"], filename=a["filename"])
 
 
-@app.get("/analytics", response_class=HTMLResponse)
-def analytics_page(request: Request):
+def _analytics_user(request: Request) -> dict:
     user = auth.require_user(request)
     if user["role"] not in {"admin", "complaint_office"}:
         raise HTTPException(403, "Analytics is available to the complaint office and administrators.")
+    return user
+
+
+@app.get("/analytics", response_class=HTMLResponse)
+def analytics_page(request: Request):
+    user = _analytics_user(request)
     return render(request, "analytics.html", {"a": analytics.summary(), "corr": analytics.corrections_report()}, user)
+
+
+@app.get("/analytics/weekly-report", response_class=HTMLResponse)
+def weekly_report_page(request: Request, week: str = "", format: str = "html"):  # noqa: A002 (query parameter)
+    user = _analytics_user(request)
+    try:
+        r = analytics.weekly_report(week or None)
+    except ValueError:
+        raise HTTPException(400, "Invalid week. Use the ISO format YYYY-Www, e.g. 2026-W48.") from None
+    if format == "md":
+        from fastapi.responses import Response
+        return Response(analytics.weekly_report_markdown(r), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'inline; filename="grievancedesk-{r["week"]}.md"'})
+    return render(request, "weekly_report.html", {"r": r}, user)
 
 
 @app.get("/eval", response_class=HTMLResponse)

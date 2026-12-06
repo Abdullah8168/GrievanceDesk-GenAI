@@ -3,6 +3,7 @@
 {% block content %}
 <h1>Analytics</h1>
 <p class="muted">Confidential complaints are excluded ({{ a.sensitive_count }} handled separately by the confidential cases officer).</p>
+<p><a href="/analytics/weekly-report">Weekly report (last full week, printable / Markdown) &rarr;</a></p>
 <div class="grid" style="margin-bottom:16px">
   <div class="stat"><div class="n">{{ a.total }}</div><div class="l">Complaints</div></div>
   {% for s in ['PENDING_REVIEW','AWAITING_INFO','ASSIGNED','IN_PROGRESS','RESOLVED','CLOSED','REOPENED'] %}
