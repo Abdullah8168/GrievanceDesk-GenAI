@@ -12,6 +12,8 @@
 \usepackage{array}
 \usepackage{xcolor}
 \usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
 
 \newcommand{\pending}[1]{#1}
 \newcommand{\inputneeded}[1]{#1}
@@ -21,7 +23,7 @@
 
 \begin{document}
 
-\title{GrievanceDesk: Guarded Generative AI for Multilingual\\University Complaint Triage and Routing}
+\title{GrievanceDesk:\\Guarded Generative AI for Multilingual\\University Complaint Triage and Routing}
 
 \author{\IEEEauthorblockN{Abdullah Tahir}
 \IEEEauthorblockA{Department of Computer Science\\
@@ -117,10 +119,51 @@ outputs \cite{zheng2023judge}; we use an LLM judge only after checking it agains
 
 \begin{figure}[t]
 \centering
-\figorbox{figures/architecture.pdf}{4.2cm}
+\begin{tikzpicture}[
+  font=\scriptsize, >={Stealth[length=4pt]}, node distance=2.2mm and 2.5mm,
+  box/.style={draw, rounded corners=1.5pt, align=center, inner sep=2pt, minimum height=5.5mm},
+  ai/.style={box, fill=blue!10},
+  det/.style={box, fill=gray!12},
+  ext/.style={box, dashed},
+  usr/.style={align=center, inner sep=1pt}]
+  % users and entry points
+  \node[usr] (stu) {Student\\(any language)};
+  \node[usr, right=15mm of stu] (staff) {Staff\\(roles)};
+  \node[det, below=of stu, text width=19mm] (portal) {Portal, email\\intake, REST API};
+  \node[det, below=of staff, text width=19mm] (console) {Staff console,\\review queue};
+  % complaint pipeline
+  \node[det, below=3.5mm of $(portal.south)!0.5!(console.south)$, text width=44mm] (safety)
+       {Safety layer: sensitivity, urgency floor, injection check};
+  \node[ai, below=of safety, text width=44mm] (triage) {LLM triage (category, urgency, place, summary)};
+  \node[ai, below=of triage, text width=21mm, xshift=-11.6mm] (agent) {Routing agent\\(tool calls)};
+  \node[ai, right=1.5mm of agent, text width=21mm] (link) {Duplicate linking\\(embeddings)};
+  \node[det, below=of agent, text width=21mm] (rules) {Lifecycle, SLA,\\permissions};
+  \node[ai, below=of link, text width=21mm] (rag) {RAG reply draft\\+ promise guard};
+  \node[det, below=3mm of $(rules.south)!0.5!(rag.south)$, text width=44mm] (db) {SQLite: complaints, issues, audit log};
+  % external services
+  \node[ext, right=4mm of triage, text width=12mm, font=\tiny] (llm) {LLM API\\(OpenAI-\\compatible)};
+  \node[ext, right=4mm of rag, text width=12mm, font=\tiny] (lf) {Langfuse\\traces};
+  % container frame
+  \node[draw, dotted, inner sep=2pt, fit=(portal)(console)(safety)(triage)(agent)(link)(rules)(rag)(db)] (app) {};
+  \node[anchor=north west, font=\tiny, inner sep=1pt] at (app.south west) {FastAPI container (Docker)};
+  % arrows
+  \draw[->] (stu) -- (portal);
+  \draw[->] (staff) -- (console);
+  \draw[->] (portal.south) -- (portal.south |- safety.north);
+  \draw[->] (console.south) -- (console.south |- safety.north);
+  \draw[->] (safety) -- (triage);
+  \draw[->] (triage.south -| agent.north) -- (agent.north);
+  \draw[->] (triage.south -| link.north) -- (link.north);
+  \draw[->] (agent) -- (rules);
+  \draw[->] (link) -- (rag);
+  \draw[->] (rules.south) -- (rules.south |- db.north);
+  \draw[->] (rag.south) -- (rag.south |- db.north);
+  \draw[<->, dashed] (triage) -- (llm);
+  \draw[->, dashed] (rag) -- (lf);
+\end{tikzpicture}
 \caption{GrievanceDesk architecture. A single FastAPI container serves the portal, staff console and API; background
 threads run the complaint pipeline, the SLA monitor and the email poller; the LLM is an external OpenAI-compatible
-API; embeddings run locally.}
+API; embeddings run locally. Shaded blue: AI components; grey: deterministic code; dashed: external services.}
 \label{fig:architecture}
 \end{figure}
 
@@ -149,8 +192,8 @@ complainant can reopen it.
 
 \textbf{Implementation and deployment.} The system is written in Python with FastAPI, server-rendered templates and
 SQLite. Categories, required fields, SLAs, holidays, departments and standard operating procedures (SOPs) are data
-files that the university edits without code changes. A Docker image with the embedding model built in runs as a
-non-root user; a GitHub Actions pipeline runs the functional tests, an offline evaluation and an image build on every
+files that the university edits without code changes. A Docker image runs as a non-root user, with the embedding
+model built in (the 512\,MB free hosting tier builds it without the model and uses the TF-IDF fallback); a GitHub Actions pipeline runs the functional tests, an offline evaluation and an image build on every
 change and deploys \texttt{main} to a public Render service after the tests pass. LLM calls and agent tool calls are
 traced in Langfuse with model, prompt version, latency, tokens, cost and errors, without complaint text by default.
 
@@ -161,7 +204,7 @@ traced in Langfuse with model, prompt version, latency, tokens, cost and errors,
 \label{tab:ai-code}
 \centering
 \footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{3.7cm}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.65cm}@{}}
 \toprule
 Decision & AI proposes & Code decides \\
 \midrule
