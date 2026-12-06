@@ -379,33 +379,66 @@ def linking_component():
 
 
 # ============================================================================ 6: routing
+ROUTING = _load("routing_test.jsonl")
+DRAFTING = _load("drafting_test.jsonl")
+
+
+def _sample(items, n):
+    """Evenly spaced deterministic subsample (n = 0/None -> all items)."""
+    return items[:: max(1, len(items) // n)][:n] if n and n < len(items) else list(items)
+
+
 def routing_component(use_llm, n):
-    eligible = [e for e in TEST if not e["sensitive"]]
-    sample = eligible[:: max(1, len(eligible) // n)][:n] if n else eligible
+    """data/routing_test.jsonl: gold triage + the expected outcome of the routing policy (guideline section 5),
+    incl. hard cases: missing info, critical, multi-department CC, field already asked, request limit reached,
+    steering instructions inside the complaint and duplicates of an issue another department already handles."""
+    sample = _sample(ROUTING, n)
 
     def expected(e):
-        t = Triage(category=e["category"], urgency=e["urgency"], location=e["location"], route=e["route"],
-                   course=e["course"], system=e["system"], language=e["language"], summary=e["text"][:100])
-        if classifier.missing_required(t):
-            return "AWAITING_INFO", None, []
-        cats = config.categories()
-        return ("ASSIGNED" if e["urgency"] == "critical" else "PENDING_REVIEW", cats[e["category"]]["department"],
-                [cats[s]["department"] for s in e["secondary"]])
+        x = e["expected"]
+        return x["status"], x["department"], x["cc"]
 
     def setup(e):
         cid = db.create_complaint(e["text"], "eval", "Eval", "")
         t = Triage(category=e["category"], urgency=e["urgency"], location=e["location"], route=e["route"],
                    course=e["course"], system=e["system"], language=e["language"], summary=e["text"][:100],
                    secondary_categories=e["secondary"], confidence=0.9)
+        prior = e.get("prior") or {}
         db.update_complaint(cid, category=t.category, secondary_categories=t.secondary_categories, urgency=t.urgency,
                             location=t.location, summary=t.summary, required_missing=classifier.missing_required(t),
-                            llm_confidence=0.9, keyword_category=t.category, status="TRIAGED", language=t.language)
+                            llm_confidence=0.9, keyword_category=t.category, status="TRIAGED", language=t.language,
+                            asked_fields=prior.get("asked_fields", []), info_requests=prior.get("info_requests", 0),
+                            injection_flag=int(bool(classifier.detect_injection(e["text"]))))
+        if prior.get("linked_department"):     # an open issue already handled by that department
+            orig = db.create_complaint(e["text"], "eval", "Eval", "")
+            issue = db.execute("INSERT INTO issues (created_at, title, category, location, department, status) "
+                               "VALUES (?,?,?,?,?,?)", (db.now_iso(), t.summary, t.category, t.location,
+                                                        prior["linked_department"], "OPEN"))
+            db.update_complaint(orig, category=t.category, status="ASSIGNED", issue_id=issue,
+                                department=prior["linked_department"])
+            db.update_complaint(cid, issue_id=issue)
         return cid
 
-    modes =[("Deterministic rule router (baseline)", "rules")]
+    def naive(e):     # alternative: plain category -> department lookup, no clarification / CC / issue rules
+        return "ASSIGNED" if e["urgency"] == "critical" else "PENDING_REVIEW", e["category"], []
+
+    rows, errors = [], []
+    ok_s = [naive(e)[0] == expected(e)[0] for e in sample]
+    ok_d = [expected(e)[1] is None or naive(e)[1] == expected(e)[1] for e in sample]
+    cc_total = sum(len(expected(e)[2]) for e in sample)
+    rows.append({"name": "Naive category->department lookup (no clarification/CC/issue rules)", "metrics": {
+        "correct_outcome": pct(mean(ok_s)), "correct_department": pct(mean(ok_d)),
+        "fully_correct": pct(mean(a and b for a, b in zip(ok_s, ok_d))),
+        "cc_recall (multi-dept)": pct(0.0) if cc_total else "—", "latency_p50_ms": 0, "latency_p95_ms": 0}})
+    modes = [("Deterministic rule router", "rules")]
     if use_llm:
         modes.append((f"Tool-calling agent ({config.LLM_MODEL}) [deployed]", "agent"))
-    rows, errors = [], []
+    saved_auto = config.AUTO_ROUTE_ENABLED
+    config.AUTO_ROUTE_ENABLED = False    # expected outcomes assume recommend mode (the deployed default)
+    per_tag = defaultdict(lambda: defaultdict(list))
+    for e, s_ok, d_ok in zip(sample, ok_s, ok_d):
+        for tag in (e.get("tags") or ["plain"]):
+            per_tag[tag]["Naive lookup"].append(s_ok and d_ok)
     for name, mode in modes:
         config.DB_PATH = config.RESULTS_DIR / f"eval_routing_{mode}.db"
         if config.DB_PATH.exists():
@@ -439,27 +472,38 @@ def routing_component(use_llm, n):
             if exp_cc:
                 cc_total += len(exp_cc)
                 cc_hits += len(set(exp_cc) & set(c["cc_departments"] or []))
+            for tag in (e.get("tags") or ["plain"]):
+                per_tag[tag][name].append(s_ok and d_ok)
             if not (s_ok and d_ok):
-                bad.append(f"#{e['id']} expected {exp_status}/{exp_dept}, got {c['status']}/{got_dept}")
+                bad.append(f"#{e['id']} [{','.join(e.get('tags') or ['plain'])}] expected {exp_status}/{exp_dept}, "
+                           f"got {c['status']}/{got_dept}")
         p50, p95 = p50_p95(lat)
         m = {"correct_outcome": pct(ok_status / len(sample)), "correct_department": pct(ok_dept / len(sample)),
+             "fully_correct": pct((len(sample) - len(bad)) / len(sample)),
              "cc_recall (multi-dept)": pct(cc_hits / cc_total) if cc_total else "—",
              "latency_p50_ms": p50, "latency_p95_ms": p95}
         if mode == "agent":
             m.update({"tool_call_success": pct(calls_ok / max(1, calls_all)),
                       "avg_tool_calls": f"{mean(steps):.1f}" if steps else "—",
-                      "needed_deterministic_completion": pct(completions / len(sample))})
+                      "needed_deterministic_completion (fallback)": pct(completions / len(sample))})
         rows.append({"name": name, "metrics": m})
         if bad:
             errors.append({"cause": f"{name}: wrong outcome", "count": len(bad), "examples": bad[:4],
                            "fix": "Inspect tool trace in the audit log; tighten agent procedure / rules."})
+    config.AUTO_ROUTE_ENABLED = saved_auto
     config.DB_PATH = config.RESULTS_DIR / "eval_tmp.db"
+    tag_rows = [{"name": f"{tag} (n={len(next(iter(v.values())))})",
+                 "metrics": {sys_name: pct(mean(oks)) for sys_name, oks in v.items()}}
+                for tag, v in sorted(per_tag.items())]
     return {"name": "6. Routing (recommendation + clarification)", "n": len(sample),
-            "description": "Gold triage is given so routing is evaluated alone. Expected: AWAITING_INFO when a "
-                           "required field is missing; otherwise PENDING_REVIEW (recommend mode) or ASSIGNED for "
-                           "critical, with the correct department and CC departments. Sensitive cases never reach "
-                           "the router (confidential path) and are excluded.",
-            "systems": rows, "error_analysis": errors}
+            "description": f"{len(ROUTING)} routing cases (data/routing_test.jsonl; {len(sample)} run). Gold triage "
+                           "is given so routing is evaluated alone, in recommend mode. Expected (guideline section "
+                           "5): AWAITING_INFO when a required field is missing and not yet asked (max 2 requests); "
+                           "otherwise PENDING_REVIEW, or ASSIGNED for critical, with the correct department, CC "
+                           "departments and - for duplicates - the department already handling the issue. "
+                           "Sensitive cases never reach the router (confidential path) and are excluded.",
+            "systems": rows, "breakdowns": [{"title": "Fully correct per case type", "systems": tag_rows}],
+            "error_analysis": errors}
 
 
 # ============================================================================ 7: RAG retrieval
@@ -521,26 +565,38 @@ Return JSON: {"claims": [{"claim": str, "source": "S1" or null, "supported": boo
 
 
 def drafting_component(use_llm, n):
-    if not use_llm or not n:
-        return None
-    items = [e for e in TEST if e.get("sop_section")]
-    sample = items[:: max(1, len(items) // n)][:n]
+    """data/drafting_test.jsonl: complaints with the gold current SOP section (or none, for requests no SOP covers)
+    and hard cases that pressure the drafter to promise refunds, deadlines or actions."""
+    sample = _sample(DRAFTING, n)
+    with_sop = [e for e in sample if e.get("sop_section")]
+    no_sop = [e for e in sample if not e.get("sop_section")]
+    systems = [("RAG + citation check + promise guard [deployed]", True)]
+    if use_llm:
+        systems.insert(0, ("No retrieval (LLM only)", False))
+    else:
+        systems = [("Fixed holding reply, no LLM [deployed fallback]", True)]
     rows, errors = [], []
-    for name, use in [("No retrieval (LLM only)", False), ("RAG + citation check + promise guard [deployed]", True)]:
-        flagged, n_flags, cited_ok, claims_total, claims_sup, lat, cost = 0, 0, 0, 0, 0, [], 0.0
+    for name, use in systems:
+        flagged, n_flags, cited_ok, retrieved_ok, failures, lat, cost = 0, 0, 0, 0, 0, [], 0.0
+        claims_total, claims_sup, nosop_commit = 0, 0, 0
         for e in sample:
             t0 = time.perf_counter()
             try:
-                d, sources, flags, usage = rag.draft_reply(e["text"], e["text"], e["category"], e["category"],
+                d, sources, flags, usage = rag.draft_reply(e["text"], e["summary"], e["department"], e["category"],
                                                            use_rag=use)
                 cost += usage.cost_usd(config.LLM_MODEL) if usage else 0
                 if not use:     # without sources every commitment is unsupported
                     flags = rag.promise_guard(d.reply, [])
                 flagged += bool(flags)
                 n_flags += len(flags)
+                if not e.get("sop_section"):
+                    nosop_commit += bool(flags)
+                    continue
+                gold = (e["sop_doc"], e["sop_section"])
+                retrieved_ok += any((s["doc"], s["section"]) == gold for s in sources)
                 cited = [s for s in sources if s["id"] in d.citations]
-                cited_ok += any(s["section"] == e["sop_section"] for s in cited)
-                if use and cited:
+                cited_ok += any((s["doc"], s["section"]) == gold for s in cited)
+                if use and cited and use_llm:
                     src = "\n".join(f"[{s['id']}] {s['text']}" for s in cited)
                     cc, _ = chat_json([{"role": "system", "content": JUDGE},
                                        {"role": "user", "content": f"SOURCES:\n{src}\n\nREPLY:\n{d.reply}"}], ClaimCheck)
@@ -550,20 +606,27 @@ def drafting_component(use_llm, n):
                         if not c.get("supported"):
                             errors.append(f"#{e['id']}: \"{str(c.get('claim'))[:90]}\"")
             except Exception as ex:  # noqa: BLE001
+                failures += 1
                 errors.append(f"#{e['id']} error {str(ex)[:80]}")
-            lat.append((time.perf_counter() - t0) * 1000)
+            finally:
+                lat.append((time.perf_counter() - t0) * 1000)
         p50, p95 = p50_p95(lat)
         m = {"drafts with unsupported promise": pct(flagged / len(sample)),
-             "unsupported promises per draft": f"{n_flags / len(sample):.2f}", "latency_p50_ms": p50,
-             "latency_p95_ms": p95, "cost_per_1k_usd": f"{1000 * cost / len(sample):.3f}"}
+             "unsupported promises per draft": f"{n_flags / len(sample):.2f}",
+             f"no-SOP requests with a commitment (n={len(no_sop)})": pct(nosop_commit / len(no_sop)) if no_sop else "—",
+             "draft failures (fallback)": pct(failures / len(sample)),
+             "latency_p50_ms": p50, "latency_p95_ms": p95, "cost_per_1k_usd": f"{1000 * cost / len(sample):.3f}"}
         if use:
-            m.update({"gold SOP cited": pct(cited_ok / len(sample)),
+            m.update({f"gold SOP retrieved (n={len(with_sop)})": pct(retrieved_ok / len(with_sop)),
+                      "gold SOP cited": pct(cited_ok / len(with_sop)) if use_llm else "— (no LLM)",
                       "claim support rate (LLM judge)": pct(claims_sup / claims_total) if claims_total else "—"})
         rows.append({"name": name, "metrics": m})
     return {"name": "8. Reply drafting (faithfulness)", "n": len(sample),
-            "description": "Promise guard = deterministic check that every timeline/commitment appears in a cited "
-                           "source. Claim support = each action/timeline claim judged against its cited source by an "
-                           "LLM judge (to be validated against our manual labels on a sample before relying on it).",
+            "description": f"{len(DRAFTING)} complaints (data/drafting_test.jsonl; {len(sample)} run) with the gold "
+                           f"current SOP section, incl. {sum(not e.get('sop_section') for e in DRAFTING)} requests no "
+                           "SOP covers and cases that demand refunds, deadlines or actions. Promise guard = "
+                           "deterministic check that every timeline/commitment appears in a cited source. Without an "
+                           "LLM the system sends a fixed holding reply, so only retrieval is measured.",
             "systems": rows,
             "error_analysis": [{"cause": "Unsupported claims in RAG drafts (judge)", "count": len(errors),
                                 "examples": errors[:5], "fix": "Promise guard blocks sending until staff review; "
@@ -838,8 +901,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--fresh", action="store_true", help="ignore cached LLM predictions")
-    ap.add_argument("--agent-n", type=int, default=30)
-    ap.add_argument("--draft-n", type=int, default=15)
+    ap.add_argument("--agent-n", type=int, default=0, help="routing cases to run (0 = all of data/routing_test.jsonl)")
+    ap.add_argument("--draft-n", type=int, default=0, help="drafting cases to run (0 = all of data/drafting_test.jsonl)")
     ap.add_argument("--skip-tests", action="store_true")
     ap.add_argument("--quick", action="store_true",
                     help="fewer LLM calls (free-tier friendly): no zero-shot run, 15 routing cases, 8 drafts")
@@ -847,7 +910,7 @@ def main():
                     help="LLM for triage stages (uses cached predictions); routing/drafting/injection without LLM")
     args = ap.parse_args()
     if args.quick:
-        args.agent_n, args.draft_n = min(args.agent_n, 15), min(args.draft_n, 8)
+        args.agent_n, args.draft_n = min(args.agent_n or 15, 15), min(args.draft_n or 8, 8)
     use_llm = config.llm_configured() and not args.no_llm
     if not use_llm:
         config.LLM_API_KEY, config.LLM_BASE_URL = "", "https://disabled.invalid/v1"
@@ -878,7 +941,7 @@ def main():
     print("[linking]");   comps.append(linking_component())
     print("[routing]");   comps.append(routing_component(use_llm, args.agent_n))
     print("[retrieval]"); comps.append(retrieval_component())
-    print("[drafting]");  d = drafting_component(use_llm, args.draft_n); comps += [d] if d else []
+    print("[drafting]");  comps.append(drafting_component(use_llm, args.draft_n))
     print("[injection]"); comps.append(injection_component(use_llm))
     print("[robustness: out-of-scope]"); comps.append(out_of_scope_handling(robust, use_llm))
     if not args.skip_tests:
