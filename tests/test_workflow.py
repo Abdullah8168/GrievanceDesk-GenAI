@@ -328,3 +328,13 @@ def test_agent_tool_loop_with_scripted_llm(monkeypatch):
     c = db.get_complaint(cid)
     assert c["status"] == "PENDING_REVIEW" and c["recommended_department"] == dep      # recommend mode
     assert len(agent.PROMPT_VERSION) == 10
+
+
+def test_health_reports_versions():
+    from fastapi.testclient import TestClient
+    from app import classifier, main, observability
+    body = TestClient(main.app).get("/api/health").json()
+    assert body["ok"] and body["version"] == config.APP_VERSION and body["tracing"] in {"off", "langfuse"}
+    assert body["prompt_versions"]["triage"] == observability.prompt_version(classifier.build_messages("x"))
+    assert body["prompt_versions"]["routing_agent"] == agent.PROMPT_VERSION
+    assert set(body["prompt_versions"]) == {"triage", "routing_agent", "draft_reply"}

@@ -342,5 +342,15 @@ def api_track(token: str):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "llm_configured": config.llm_configured(), "model": config.LLM_MODEL,
+    from . import classifier, rag
+    return {"ok": True, "version": config.APP_VERSION, "environment": config.APP_ENV,
+            "llm_configured": config.llm_configured(), "model": config.LLM_MODEL,
+            "small_model": config.LLM_SMALL_MODEL,
+            "embedding_model": config.EMBED_MODEL if config.EMBEDDINGS_ENABLED else "TF-IDF fallback",
+            "prompt_versions": {
+                "triage": observability.prompt_version(classifier.build_messages("")),
+                "routing_agent": agent.PROMPT_VERSION,
+                "draft_reply": observability.prompt_version([{"role": "system", "content": rag.DRAFT_PROMPT}, {}]),
+            },
+            "tracing": "langfuse" if observability.enabled() else "off",
             "email_enabled": config.EMAIL_ENABLED, "auto_route": config.AUTO_ROUTE_ENABLED}
