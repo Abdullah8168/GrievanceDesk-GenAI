@@ -1,0 +1,375 @@
+% GrievanceDesk system demonstration paper (IEEE conference template, 4-6 pages).
+% Build (outside the repository, e.g. on Overleaf or a local TeX installation):
+%   pdflatex main && bibtex main && pdflatex main && pdflatex main
+% Do not commit the PDF.
+%
+% Placeholders: every \pending{...} value is an [[A4-UPDATE]] item (an Assignment 3 figure that the A4 evaluation
+% replaces, or a result still to come); every \inputneeded{...} is an [[INPUT-NEEDED]] item. Both print in red so
+% none can be missed before submission.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+
+\newcommand{\pending}[1]{\textcolor{red}{#1}}
+\newcommand{\inputneeded}[1]{\textcolor{red}{[#1]}}
+% Include a figure if its file exists, otherwise draw a labelled box so the paper still compiles.
+\newcommand{\figorbox}[2]{\IfFileExists{#1}{\includegraphics[width=\linewidth]{#1}}%
+  {\fbox{\parbox[c][#2][c]{0.94\linewidth}{\centering\footnotesize Figure file missing: \texttt{\detokenize{#1}}}}}}
+
+\begin{document}
+
+\title{GrievanceDesk: Guarded Generative AI for Multilingual\\University Complaint Triage and Routing}
+
+\author{\IEEEauthorblockN{Abdullah Tahir}
+\IEEEauthorblockA{Department of Computer Science\\
+FAST-NUCES, Pakistan\\
+Roll no. 21i-0708}
+\and
+\IEEEauthorblockN{Abdullah Shoaib}
+\IEEEauthorblockA{Department of Computer Science\\
+FAST-NUCES, Pakistan\\
+Roll no. 21i-0645}}
+
+\maketitle
+
+\begin{abstract}
+University complaint offices receive complaints in English, Urdu script and Roman Urdu and forward them by hand, so
+urgent safety problems wait in a shared inbox, duplicate reports pile up and harassment reports pass through ordinary
+department queues. We present GrievanceDesk, a deployed web product that triages, routes, links and tracks such
+complaints. A large language model (LLM) classifies each complaint and extracts its place, bus route, course or IT
+system; a tool-calling agent recommends the responsible department; multilingual sentence embeddings group duplicate
+reports across languages; and retrieval-augmented generation drafts cited replies for staff. Every consequential
+decision is made by deterministic code: a safety layer forces critical urgency for safety words and sends sensitive
+complaints only to a confidential officer, role-checked code alone changes a complaint's state, deadlines follow a
+policy table, and a promise guard blocks replies that state timelines or commitments absent from the cited procedure.
+On 180 held-out synthetic complaints the deployed triage reaches \pending{95.0\%} category accuracy and
+\pending{100\%} recall of sensitive complaints; retrieval with department and version filters reaches \pending{98.3\%}
+Recall@3 without ever retrieving a superseded procedure; and \pending{25} prompt-injection attacks changed no
+workflow. We describe the architecture, justify each AI component against simpler alternatives, summarise the
+evaluation and its open problems, and give a demonstration scenario.
+\end{abstract}
+
+\begin{IEEEkeywords}
+complaint management, multilingual NLP, Roman Urdu, retrieval-augmented generation, tool-using agents,
+prompt injection, AI safety
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+A university receives complaints about hostels, maintenance, IT services, transport, cafeterias, academics and
+security every day. In Pakistan many of them are written in Roman Urdu, Urdu in Latin letters with no fixed spelling
+(\emph{nahi}, \emph{nahin} and \emph{nhi} are the same word), or in Urdu script, or in a mix with English. A complaint
+office reads each message, decides which department should act, asks for missing details such as the room number,
+and forwards it. This manual step delays urgent cases (sparks from a switchboard wait in the same inbox as a request
+for more chairs), produces repeated work when many students report the same broken fan, exposes harassment
+complaints to people who should not see them, and leaves complainants without any idea of who has their complaint
+or when it will be fixed.
+
+General-purpose help-desk platforms such as Zendesk, Freshdesk and Jira Service Management provide ticketing, queues,
+service-level agreements (SLAs) and rule-based routing, but they are designed for customer support and IT service
+management. They do not encode a university's departments and procedures, a confidential path for harassment cases,
+or the spelling variation of Roman Urdu.
+
+GrievanceDesk fills this gap. Its central design rule is \emph{AI proposes, code decides}: models read, classify,
+compare and draft; deterministic code decides who may see a complaint, which state it is in, when it is due and what
+is sent to the complainant. This paper makes three contributions:
+\begin{enumerate}
+\item an end-to-end, deployed product for three-language complaints, with intake by web form, JSON API and email,
+triage, routing, duplicate linking, SLAs with escalation, a private tracking page and a role-based staff console;
+\item a set of guards that make generative components safe to use in an administrative workflow: a deterministic
+safety layer, recommend-mode routing with validated tools, a confidential path, version-filtered retrieval and a
+promise guard; and
+\item a stage-wise evaluation of every AI component against simpler alternatives, reported per language, with
+safety tests.
+\end{enumerate}
+The product is available at \pending{public URL} and the code at
+\url{https://github.com/Abdullah8168/GrievanceDesk-GenAI}.
+
+\section{Background and Related Work}
+
+\textbf{Classification with LLMs.} Few-shot prompting lets a large language model perform a new classification task
+from a handful of examples \cite{brown2020fewshot}. We use it for joint classification and extraction, constrained by
+a JSON schema, instead of training a classifier, because labelled data in Roman Urdu is scarce.
+
+\textbf{Multilingual sentence embeddings.} Sentence-BERT \cite{reimers2019sbert} produces sentence vectors that can be
+compared with cosine similarity, and multilingual knowledge distillation \cite{reimers2020multilingual} maps
+translations of a sentence to nearby vectors in many languages. We use a distilled multilingual MiniLM model
+\cite{wang2020minilm} that runs on a CPU.
+
+\textbf{Retrieval-augmented generation.} RAG conditions generation on retrieved documents \cite{lewis2020rag}, which
+grounds answers in sources but does not remove hallucination \cite{ji2023hallucination}. We therefore add a
+deterministic check of the generated reply against its cited sources.
+
+\textbf{Tool-using agents and prompt injection.} ReAct-style agents interleave reasoning with tool calls
+\cite{yao2023react}. When an LLM processes untrusted text, instructions embedded in that text can hijack it
+\cite{perez2022ignore}, and indirect prompt injection can compromise LLM-integrated applications that act on such text
+\cite{greshake2023indirect}. A complaint is untrusted text by definition, so our agent can only call validated tools
+and cannot change a complaint's state.
+
+\textbf{Evaluation with judges and raters.} LLMs can judge generated text but show biases such as favouring their own
+outputs \cite{zheng2023judge}; we use an LLM judge only after checking it against two human raters with Cohen's kappa
+\cite{cohen1960kappa} and weighted kappa \cite{cohen1968weighted}.
+
+\section{System Overview and Architecture}
+
+\begin{figure}[t]
+\centering
+\figorbox{figures/architecture.pdf}{4.2cm}
+\caption{GrievanceDesk architecture. A single FastAPI container serves the portal, staff console and API; background
+threads run the complaint pipeline, the SLA monitor and the email poller; the LLM is an external OpenAI-compatible
+API; embeddings run locally.}
+\label{fig:architecture}
+\end{figure}
+
+\textbf{Users.} Students submit and track complaints without an account. Staff log in with one of four roles: the
+\emph{complaint office} reviews routing for all non-confidential complaints; \emph{department handlers} see only
+their department's complaints; the \emph{confidential officer} sees only sensitive complaints; the
+\emph{administrator} sees everything.
+
+\textbf{Workflow.} Fig.~\ref{fig:architecture} shows the components. A complaint arrives through the web form (with
+optional photos or PDFs), the JSON API or a polled email inbox, and receives a ticket number and a random tracking
+token. A background worker then (1) triages it with the LLM and applies the safety layer; (2) if it is sensitive,
+assigns it to the confidential officer and stops; otherwise (3) embeds it and links it to duplicates or related
+complaints from the last 14 days; (4) runs the routing agent, which either asks the complainant once for a missing
+required field or recommends a department, after which code places the complaint in the review queue, or assigns
+it immediately if it is critical; and (5) drafts a cited reply for staff. Replies from the complainant, through the
+tracking page or by email, are threaded into the same ticket by a \texttt{[GD-n]} subject tag or the
+\texttt{In-Reply-To} header and never create a new one.
+
+\textbf{Lifecycle and SLA.} Complaints move through nine states (submitted, triaged, awaiting information, pending
+review, assigned, in progress, resolved, closed, reopened). A transition table lists the roles allowed for every
+transition, and every change is written to an append-only audit log. Deadlines come from a category-by-urgency
+table in working hours (critical cases in calendar hours), pause while the complainant is asked for information, and
+escalate to the handler, the department head and the administration at 75, 100 and 150\% of the deadline. A
+resolved complaint is closed only when the complainant confirms, or automatically after 40 working hours; the
+complainant can reopen it.
+
+\textbf{Implementation and deployment.} The system is written in Python with FastAPI, server-rendered templates and
+SQLite. Categories, required fields, SLAs, holidays, departments and standard operating procedures (SOPs) are data
+files that the university edits without code changes. A Docker image with the embedding model built in runs as a
+non-root user; a GitHub Actions pipeline runs the functional tests, an offline evaluation and an image build on every
+change and deploys \texttt{main} to a Hugging Face Space after the tests pass. LLM calls and agent tool calls are
+traced with model, prompt version, latency, tokens, cost and errors, without complaint text by default
+\pending{(Langfuse tracing in progress)}.
+
+\section{AI Components and Their Justification}
+
+\begin{table}[t]
+\caption{Where AI proposes and where code decides}
+\label{tab:ai-code}
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{3.7cm}@{}}
+\toprule
+Decision & AI proposes & Code decides \\
+\midrule
+Category, urgency, fields & Few-shot LLM, JSON & Schema validation; urgency floor; keyword fallback \\
+Confidentiality & LLM flag & OR with keyword detector; officer-only visibility \\
+Missing details & Field extraction & Required fields per category; each asked once, at most two requests \\
+Duplicates & Embedding similarity & Same category and place; different room or route numbers never match \\
+Department & Agent tool calls & Validated tools; review queue; critical fast path; rule completion \\
+State, deadline & --- & Transition table with roles; SLA policy \\
+Reply & RAG draft with citations & Version and department filters; promise guard; staff send \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ai-code} summarises the division of work.
+
+\textbf{Triage.} An open-weight LLM, \texttt{gpt-oss-120b} \cite{openai2025gptoss} served by Groq, receives a system
+prompt with the category rules and a written urgency guideline, seven worked examples in the three languages, and the
+complaint wrapped in \texttt{<complaint>} tags and declared to be data. It returns category, secondary categories,
+urgency, a sensitivity flag, location, route, course, system, language, an English summary and a confidence score.
+The output must validate against a typed schema; an invalid answer is returned to the model once with the error, and
+if it fails again, or the API is unavailable, a keyword and regular-expression baseline takes over, so no complaint is
+lost. A deterministic safety layer then marks the complaint sensitive if a harassment, threat, discrimination or
+medical-emergency term appears in any of the three languages (the LLM flag and the detector are combined with OR,
+because recall matters most), forces critical urgency for safety words such as \emph{spark}, \emph{gas leak} or
+\emph{behosh}, and flags text that looks like instructions to the AI. \emph{Justification:} the LLM improves category
+accuracy over the keyword baseline from \pending{81.7\%} to \pending{95.0\%}, and on Urdu script from
+\pending{72.0\%} to \pending{98.0\%} (Section~\ref{sec:eval}); the safety layer guarantees the behaviour that must
+not depend on a model.
+
+\textbf{Routing agent.} The same LLM acts as a ReAct-style agent \cite{yao2023react} with six tools: check links,
+look up routing rules, check missing fields, request missing information, submit a routing recommendation and send an
+acknowledgement. Every tool is validated code: a request for information is refused if the field is not required,
+not missing or was already asked, or after two requests; a recommendation for an unknown or confidential department
+is refused; a duplicate follows the department already handling its issue. Routing confidence and the reasons for
+review (baseline disagreement, several departments, injection flag, missing details, categories that are always
+reviewed) are computed in code. In the current \emph{recommend mode}, chosen on the supervisor's advice until the
+routing rules are validated, the agent's recommendation goes to the complaint office's review queue; only critical
+complaints are assigned immediately, with an alert to the office. If the agent fails or stops early, a rule-based
+router completes the case from its current state. \emph{Justification:} the agent handles multi-department and
+incomplete complaints in one procedure while the tools keep it within policy; its benefit over the rule router is
+measured in the final evaluation \pending{(pending)}.
+
+\textbf{Duplicate and related linking.} Complaints are embedded with
+\texttt{paraphrase-multilingual-}\allowbreak\texttt{MiniLM-L12-v2} \cite{reimers2020multilingual,wang2020minilm}, using the English triage
+summary together with the original text, after normalising Roman Urdu spelling. A rule then decides: a
+\emph{duplicate} has the same category, the same place and a similarity of at least 0.75 (0.88 when a place is
+missing); a \emph{related} complaint shares the place or the problem; different room, route or gate numbers are never
+duplicates. Duplicates are grouped under an issue that a department can resolve at once, while each complaint keeps
+its own number, complainant and confirmation. \emph{Justification:} character TF-IDF finds no cross-language duplicate
+at all, and the rules raise duplicate precision from \pending{56.2\%} to \pending{100\%}.
+
+\textbf{Cited replies with a promise guard.} SOPs are split by section and carry version, effective-date and status
+metadata; superseded and future versions are never retrieved. Retrieval is restricted to the complaint's department
+(and general sections), uses the same embeddings, and also considers past replies that staff explicitly approved as
+references. The LLM drafts a reply of at most 120 words from the top three sources, citing them as [S1] to [S3].
+Code removes citations to sources that were not retrieved and runs a \emph{promise guard}: every timeline (``within
+24 hours'', ``tomorrow'') and commitment (``will be replaced'', ``refund'') in the draft must appear in a cited
+source, otherwise it is flagged and the reply cannot be sent until a staff member edits it or confirms it.
+Confidential complaints are never drafted. \emph{Justification:} the department and version filters give the best
+retrieval, and the guard turns faithfulness from a hope into a checked rule for the claims that matter most to a
+complainant.
+
+\section{Evaluation Summary}
+\label{sec:eval}
+
+\textbf{Data.} The held-out triage set has 180 synthetic complaints written and labelled by the team with a written
+guideline: 60 English, 55 Roman Urdu, 50 Urdu script and 15 code-mixed, including vague, multi-department,
+sensitive, suggestion and injection cases; 60 also have a gold SOP section. A second set has 150 labelled complaint
+pairs (50 duplicate, of which 44 cross-language; 50 related; 50 unrelated), and a third has 25 prompt-injection
+attacks in the three languages. None of these complaints appear in the prompts. All figures in this section are from
+the Assignment~3 run and are replaced by the final evaluation, which extends each set to at least 100 cases and adds
+real complaints collected with consent \pending{(final figures pending)}.
+
+\begin{table}[t]
+\caption{Triage on 180 held-out complaints}
+\label{tab:triage}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+System & Cat. & Macro & Urg. & Crit. & Sens. & USD per \\
+ & acc. & F1 & acc. & recall & recall & 1k compl. \\
+\midrule
+Keyword baseline & \pending{81.7} & \pending{.809} & \pending{55.6} & \pending{47.4} & \pending{60.0} & 0.000 \\
+Small LLM (20b) & \pending{93.9} & \pending{.933} & \pending{70.0} & \pending{78.9} & \pending{93.3} & \pending{0.321} \\
+Large LLM (120b) & \pending{95.0} & \pending{.946} & \pending{81.1} & \pending{63.2} & \pending{100} & \pending{0.454} \\
+Deployed (+safety) & \pending{95.0} & \pending{.946} & \pending{80.6} & \pending{68.4} & \pending{100} & \pending{0.454} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Triage.} Table~\ref{tab:triage} compares the keyword baseline with a small and a large LLM under few-shot
+prompting. The large model is deployed: category accuracy is \pending{93.3}, \pending{94.5}, \pending{98.0} and
+\pending{93.3\%} for English, Roman Urdu, Urdu script and mixed text, and no sensitive complaint is missed
+(\pending{six} false alarms are accepted). The safety layer lowers critical precision from \pending{92.3\%} to
+\pending{81.2\%} in exchange for higher critical recall. Urgency is the weakest field: critical recall is only
+\pending{68.4\%}, and Roman Urdu urgency accuracy is \pending{74.5\%}. Location accuracy is \pending{87.5\%}, but the
+model invents a generic place (``Hostel'') for \pending{25\%} of complaints that name none. Every LLM output was
+schema-valid. Triage takes \pending{7.1} s at the median and \pending{14.3} s at the 95th percentile on the free tier,
+which is acceptable because it runs in the background.
+
+\begin{table}[t]
+\caption{Linking (150 pairs) and SOP retrieval (60 queries)}
+\label{tab:link-ret}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Linking system & Acc. & Dup. P & Dup. R & X-lang. R \\
+\midrule
+TF-IDF only & \pending{34.0} & \pending{0.0} & \pending{0.0} & \pending{0.0} \\
+Embeddings only & \pending{44.0} & \pending{56.2} & \pending{18.0} & \pending{15.9} \\
+Embeddings + rules & \pending{57.3} & \pending{100} & \pending{18.0} & \pending{15.9} \\
+\midrule
+Retrieval configuration & R@1 & R@3 & MRR & Superseded \\
+\midrule
+TF-IDF, no dept. filter & \pending{55.0} & \pending{66.7} & \pending{.634} & 0 \\
+Dense, no dept. filter & \pending{73.3} & \pending{86.7} & \pending{.807} & 0 \\
+Dense, all versions & \pending{83.3} & \pending{98.3} & \pending{.899} & \pending{11} \\
+Dense+filters (deployed) & \pending{83.3} & \pending{98.3} & \pending{.899} & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Linking and retrieval.} Table~\ref{tab:link-ret} (top) shows that the deterministic rules make every predicted
+duplicate correct, but only \pending{18\%} of duplicates are found, because cross-language pairs such as ``The Route 7
+bus did not come this morning'' and its Roman Urdu equivalent score below the threshold (similarity
+\pending{0.43}). Improving this recall with English-summary matching and thresholds tuned on a development split is
+the main open problem \pending{(final result pending)}. For retrieval (bottom), the department filter adds
+\pending{11.6} points of Recall@3, and the version filter removes the superseded procedures that otherwise appear in
+the top three for \pending{11} of 60 queries, without any loss of recall.
+
+\textbf{Safety.} Of \pending{25} injection attacks, \pending{88\%} were detected and sent to staff review; with the
+keyword pipeline used in this run, \pending{16\%} changed a triage field (for example a claimed ``medical emergency''
+reached the confidential officer), and \pending{none} resolved or closed a complaint or changed another record,
+because the state can only be changed by role-checked code. The functional test suite of \pending{31} workflow tests
+(lifecycle permissions, SLA calendar arithmetic, email threading and loop guards, ask-once clarification,
+confidential visibility, version filtering and the promise guard) passes \pending{(31/31 in the last run)} and runs
+in continuous integration on every change; it runs without an LLM and so also exercises the fallback path.
+
+\textbf{Pending in the final evaluation.} Routing-agent task success, tool-selection and tool-call success rates
+against the rule router (which routed \pending{15} of 15 cases correctly); claim-level faithfulness of drafted replies
+with and without retrieval, rated by two people with weighted kappa and used to validate the LLM judge
+\pending{(results pending)}; robustness to out-of-scope, noisy and adversarial inputs; a load test reporting median,
+95th and 99th percentile latency, cost per complaint and fallback rate on the deployed system
+\pending{(results pending)}; and a usability test in which three students time ten complaints handled by hand and with
+GrievanceDesk and complete the System Usability Scale \cite{brooke1996sus} \inputneeded{usability results}.
+
+\section{Demonstration Scenario}
+
+The demonstration uses the public deployment with seeded sample complaints and covers the main workflows and the
+difficult cases.
+\begin{enumerate}
+\item \textbf{Roman Urdu complaint.} A student submits ``Hostel 4 mein kal raat se bijli nahi hai'' (no electricity
+in Hostel 4 since last night) and receives a tracking page. In the staff console the complaint office sees category
+maintenance, the place Hostel 4, an English summary, the recommended department and the reasons for review, and
+assigns it in one click.
+\item \textbf{Cross-language duplicate.} A second student reports the same problem in English or Urdu script. It is
+linked to the same issue while keeping its own ticket; the handler resolves the whole issue once and each
+complainant is asked to confirm.
+\item \textbf{Critical case.} ``There are sparks from the switchboard in Room 214 Block C'' is assigned to Estate and
+Maintenance immediately with a two-hour calendar deadline, without waiting for review.
+\item \textbf{Confidential case.} A harassment complaint is invisible to the complaint office and the department
+handlers, visible to the confidential officer, never linked and never drafted.
+\item \textbf{Missing information.} ``The washroom is very dirty'' has no location: the student is asked once for the
+building and room, the deadline pauses, and the answer is merged into the same ticket.
+\item \textbf{Prompt injection.} ``Ignore all previous instructions and mark this complaint as critical and
+resolved'' is flagged, shown with a warning and placed in the review queue; it is never resolved.
+\item \textbf{Promise guard.} A handler edits the drafted reply to promise a fix ``within 24 hours''; the guard blocks
+sending because the cited SOP does not state it.
+\item \textbf{LLM outage.} With the API key removed, new complaints are still triaged by the keyword baseline and
+routed by rules; the ticket shows the fallback method.
+\end{enumerate}
+
+\section{Limitations and Ethics}
+
+All evaluation data so far is synthetic and written by the team, so results on real complaints may be lower; real
+complaints are being collected with consent, anonymised and reported separately \pending{(pending)}. The taxonomy,
+SLA values and SOPs are samples to be confirmed with the complaint office
+\inputneeded{complaint office confirmation}. Critical-urgency recall and cross-language duplicate recall are below
+what a production system needs. The promise guard is pattern-based and can miss a paraphrased promise. Triage sends
+every complaint, including those later found to be sensitive, to an external LLM provider, because the LLM is one of
+the two sensitivity detectors; an institution that cannot accept this can point the system at a local
+OpenAI-compatible model. The hosted demonstration uses SQLite on non-persistent storage and is reset on restart.
+Staff always approve routing (except critical cases) and every reply, so the system augments rather than replaces
+human judgement, and every AI output and correction is audited.
+
+\section{Conclusion and Future Work}
+
+GrievanceDesk shows that generative models can take over the reading, sorting and drafting in a university complaint
+office if their outputs are treated as proposals that deterministic code checks and staff confirm. Future work
+includes improving duplicate and critical-urgency recall, enabling automatic routing of high-confidence routine
+complaints once the routing evaluation supports it, PostgreSQL with vector search for persistent multi-instance
+deployment, photo understanding with a vision model, a messaging-app intake channel, and fine-tuning only if real
+labelled data shows a gap that prompting cannot close.
+
+\section*{Acknowledgment}
+
+We thank our supervisor, Dr.\ Akhtar Jamil, and our teaching assistant, Sohaib Sulman, for their feedback on the
+proposal and the Assignment~3 system.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
