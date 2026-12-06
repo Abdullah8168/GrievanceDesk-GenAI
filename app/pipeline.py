@@ -2,7 +2,7 @@
 import threading
 import traceback
 
-from . import agent, classifier, config, db, lifecycle, linking, rag
+from . import agent, classifier, config, db, lifecycle, linking, observability, rag
 from .emailer import send_email
 
 PROCESS_LOCK = threading.Lock()   # SQLite + sequential processing keeps duplicate linking consistent
@@ -62,7 +62,7 @@ def _draft(cid: int) -> None:
 
 
 def process_new(cid: int) -> None:
-    with PROCESS_LOCK:
+    with PROCESS_LOCK, observability.observe("complaint.process", metadata={"complaint_id": cid}):
         try:
             c = _apply_triage(cid, db.get_complaint(cid)["full_text"])
             lifecycle.transition(cid, "TRIAGED", "system", "system")

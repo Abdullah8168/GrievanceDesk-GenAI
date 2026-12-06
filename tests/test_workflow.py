@@ -284,3 +284,47 @@ def test_tracing_is_noop_without_keys_and_versions_track_prompts(monkeypatch):
     edited = [{"role": "system", "content": "prompt B"}, {"role": "user", "content": "complaint 1"}]
     assert observability.prompt_version(base) == observability.prompt_version(same_prompt)
     assert observability.prompt_version(base) != observability.prompt_version(edited)
+
+
+def test_agent_tool_loop_with_scripted_llm(monkeypatch):
+    """Runs the tool-calling loop offline with a scripted model: tools execute, routing is recorded."""
+    import json
+    from types import SimpleNamespace as NS
+
+    class Call:
+        def __init__(self, i, name, args):
+            self.id, self.function = f"call_{i}", NS(name=name, arguments=json.dumps(args))
+
+        def model_dump(self):
+            return {"id": self.id, "type": "function",
+                    "function": {"name": self.function.name, "arguments": self.function.arguments}}
+
+    class Msg:
+        def __init__(self, calls):
+            self.tool_calls, self.content = calls or None, "" if calls else "Routed."
+
+        def model_dump(self):
+            return {"content": self.content}
+
+    text = "The AC in Room 12 Block A is not working"
+    cid = db.create_complaint(text, "web", "Ali", "ali@student.edu.pk")
+    pipeline._apply_triage(cid, text)
+    lifecycle.transition(cid, "TRIAGED", "system", "system")
+    dep = config.categories()[db.get_complaint(cid)["category"]]["department"]
+    script = iter([[("check_links", {}), ("get_missing_fields", {})],
+                   [("get_routing_rules", {"category": db.get_complaint(cid)["category"]}),
+                    ("submit_routing", {"primary_department": dep})],
+                   [("send_acknowledgement", {})], []])
+    fake = NS(chat=NS(completions=NS(create=lambda **kw: NS(
+        choices=[NS(message=Msg([Call(i, n, a) for i, (n, a) in enumerate(next(script))]))],
+        usage=NS(prompt_tokens=100, completion_tokens=20)))))
+    monkeypatch.setattr(agent, "client", lambda: fake)
+
+    res = agent.run_agent(cid)
+    assert res["error"] is None and res["steps"] == 5
+    assert [c["tool"] for c in res["calls"]] == ["check_links", "get_missing_fields", "get_routing_rules",
+                                                 "submit_routing", "send_acknowledgement"]
+    assert all(c["ok"] for c in res["calls"])
+    c = db.get_complaint(cid)
+    assert c["status"] == "PENDING_REVIEW" and c["recommended_department"] == dep      # recommend mode
+    assert len(agent.PROMPT_VERSION) == 10
