@@ -234,3 +234,25 @@ def test_handler_cannot_reassign(handler):
     cid = new("AC not working in Room 5 Block A")
     with pytest.raises(ValueError):
         pipeline.correct(cid, handler, "department", "it_network")
+
+
+# ------------------------------------------------------------------ deployment security
+def test_production_requires_strong_secret(monkeypatch):
+    monkeypatch.setattr(config, "APP_ENV", "production")
+    monkeypatch.setattr(config, "SECRET_KEY", "dev-secret-change-me")
+    with pytest.raises(RuntimeError):
+        config.check_production_settings()
+    monkeypatch.setattr(config, "SECRET_KEY", "x" * 48)
+    config.check_production_settings()
+    monkeypatch.setattr(config, "APP_ENV", "development")
+    monkeypatch.setattr(config, "SECRET_KEY", "dev-secret-change-me")
+    config.check_production_settings()                                   # local development stays permissive
+
+
+def test_demo_password_override(monkeypatch):
+    assert auth.login("office", "office123")
+    monkeypatch.setattr(config, "DEMO_PASSWORD", "shared-demo-pass")
+    db.execute("DELETE FROM users")
+    auth.seed_users()
+    assert auth.login("office", "shared-demo-pass")
+    assert not auth.login("office", "office123")

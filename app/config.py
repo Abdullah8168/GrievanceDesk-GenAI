@@ -64,7 +64,11 @@ SLA_CALENDAR_HOURS_ONLY = _bool("SLA_CALENDAR_HOURS_ONLY", False)  # demo: ignor
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
 # ---- Security / storage ----
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()   # "production" enforces secure settings
+_PLACEHOLDER_SECRETS = {"", "dev-secret-change-me", "change-this-to-a-long-random-string"}
+SECRET_KEY = os.getenv("SECRET_KEY", "") or "dev-secret-change-me"
+# Optional shared password for the seeded demo staff accounts; when empty they use "<username>123".
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
 DB_PATH = Path(os.getenv("DB_PATH", str(ROOT / "grievancedesk.db")))
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(ROOT / "uploads")))
 MAX_UPLOAD_MB = 5
@@ -99,6 +103,15 @@ def sla_policy() -> dict:
 @lru_cache
 def holidays() -> set[str]:
     return set(json.loads((POLICY_DIR / "holidays.json").read_text(encoding="utf-8"))["dates"])
+
+
+def check_production_settings() -> None:
+    """Fail fast at startup when a production deployment still uses an insecure session secret."""
+    if APP_ENV != "production":
+        return
+    if SECRET_KEY in _PLACEHOLDER_SECRETS or len(SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters "
+                           "when APP_ENV=production")
 
 
 def llm_configured() -> bool:

@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    config.check_production_settings()
     db.init_db()
     auth.seed_users()
     config.UPLOAD_DIR.mkdir(exist_ok=True)
@@ -127,7 +128,7 @@ def track_confirm(token: str, fixed: str = Form(...), comment: str = Form("")):
 # =============================================================== auth
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, error: str = ""):
-    return render(request, "login.html", {"error": error})
+    return render(request, "login.html", {"error": error, "default_demo_passwords": not config.DEMO_PASSWORD})
 
 
 @app.post("/login")

@@ -34,16 +34,21 @@ def check_pw(pw: str, stored: str) -> bool:
         return False
 
 
+def demo_password(username: str) -> str:
+    """Password of a seeded demo account: DEMO_PASSWORD when set, otherwise "<username>123" (local use only)."""
+    return config.DEMO_PASSWORD or f"{username}123"
+
+
 def seed_users() -> None:
-    """Demo accounts (change passwords before any real deployment)."""
+    """Demo accounts. Set DEMO_PASSWORD for any publicly reachable deployment."""
     if db.one("SELECT COUNT(*) n FROM users")["n"]:
         return
-    users = [("admin", "admin123", "admin", None), ("office", "office123", "complaint_office", None),
-             ("officer", "officer123", "sensitive_officer", config.SENSITIVE_DEPARTMENT)]
-    users += [(k, f"{k}123", "dept_handler", k) for k in config.departments() if k != config.SENSITIVE_DEPARTMENT]
-    for u, p, role, dept in users:
+    users = [("admin", "admin", None), ("office", "complaint_office", None),
+             ("officer", "sensitive_officer", config.SENSITIVE_DEPARTMENT)]
+    users += [(k, "dept_handler", k) for k in config.departments() if k != config.SENSITIVE_DEPARTMENT]
+    for u, role, dept in users:
         db.execute("INSERT INTO users (username, pw_hash, role, department, email) VALUES (?,?,?,?,?)",
-                   (u, hash_pw(p), role, dept, ""))
+                   (u, hash_pw(demo_password(u)), role, dept, ""))
 
 
 def _sign(payload: str) -> str:
