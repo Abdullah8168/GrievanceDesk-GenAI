@@ -26,7 +26,7 @@ compared with handling complaints by hand.
 
 | Item | Details |
 |---|---|
-| Product | The deployed demo [[A4-UPDATE: public URL]] or a local instance with `DEMO_SEED=false` and an empty database; email disabled (simulation mode) |
+| Product | The deployed demo (https://grievancedesk.onrender.com) or a local instance with `DEMO_SEED=false` and an empty database; email disabled (simulation mode) |
 | Complaint sets | Two sets of 10 synthetic complaints, **Set A** and **Set B**, matched in mix: 4 English, 3 Roman Urdu, 2 Urdu script, 1 code-mixed; each set contains 1 critical safety complaint, 1 confidential (harassment) complaint, 1 complaint missing a required detail, 1 duplicate of another complaint in the set, and 6 routine complaints. Complaint texts and gold labels are taken from `data/triage_test.jsonl`; for the duplicate, the team writes a reworded copy of one complaint of the set in another language and labels it with the guideline. The chosen complaints are listed in the data sheet [[INPUT-NEEDED: the complaint ids chosen for Set A and Set B]] |
 | Manual-condition kit | The 10 complaints of the set as a numbered list (as they would arrive in an inbox), the one-page category and urgency table from `docs/labelling_guideline.md`, the department list from `data/departments.json`, and a blank answer sheet (section 8.2) |
 | Accounts | Staff account `office` on the test instance; complainant tasks need no account |

@@ -385,7 +385,7 @@ flowchart LR
     end
     image --> llmapi["LLM API (OpenAI-compatible)"]
     image -.-> lf["Langfuse Cloud"]
-    users(["Students and staff"]) -->|"HTTPS, public URL"| space
+    users(["Students and staff"]) -->|"HTTPS, grievancedesk.onrender.com"| space
 ```
 
 | Element | Details |

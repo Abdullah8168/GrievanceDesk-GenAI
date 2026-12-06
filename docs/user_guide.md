@@ -5,11 +5,11 @@ configuring, checking, backing up and troubleshooting it.
 
 | Where | Local | Hosted demo |
 |---|---|---|
-| Complaint portal | http://localhost:8000 | `<public URL>` (the Render service URL, listed in the README) |
-| Staff console | http://localhost:8000/login | `<public URL>/login` |
-| API documentation | http://localhost:8000/docs | `<public URL>/docs` |
-| AI evaluation dashboard | http://localhost:8000/eval | `<public URL>/eval` |
-| Health | http://localhost:8000/api/health | `<public URL>/api/health` |
+| Complaint portal | http://localhost:8000 | https://grievancedesk.onrender.com |
+| Staff console | http://localhost:8000/login | https://grievancedesk.onrender.com/login |
+| API documentation | http://localhost:8000/docs | https://grievancedesk.onrender.com/docs |
+| AI evaluation dashboard | http://localhost:8000/eval | https://grievancedesk.onrender.com/eval |
+| Health | http://localhost:8000/api/health | https://grievancedesk.onrender.com/api/health |
 
 **Demo staff accounts.** `office` (complaint office), one handler per department (`maintenance`, `it_network`,
 `hostel`, `transport`, `cafeteria`, `academics`, `security`, `other`), `officer` (confidential cases) and `admin`.
