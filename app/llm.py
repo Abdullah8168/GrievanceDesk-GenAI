@@ -1,5 +1,6 @@
 """Thin wrapper around any OpenAI-compatible chat API, with JSON-schema validation, retry and usage tracking."""
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Type, TypeVar
@@ -7,7 +8,7 @@ from typing import Type, TypeVar
 from openai import OpenAI
 from pydantic import BaseModel, ValidationError
 
-from . import config
+from . import config, observability
 
 T = TypeVar("T", bound=BaseModel)
 _client: OpenAI | None = None
@@ -41,6 +42,15 @@ class Usage:
         p_in, p_out = config.PRICE_SMALL if model == config.LLM_SMALL_MODEL else config.PRICE_LARGE
         return (self.prompt_tokens * p_in + self.completion_tokens * p_out) / 1_000_000
 
+    def trace_fields(self, model: str) -> dict:
+        """Token usage and cost in the shape the tracing backend expects."""
+        return {"usage_details": {"input": self.prompt_tokens, "output": self.completion_tokens},
+                "cost_details": {"total": self.cost_usd(model)}}
+
+
+def _trace_name(schema: type) -> str:
+    return "llm." + re.sub(r"(?<!^)(?=[A-Z])", "_", schema.__name__).lower()
+
 
 def _extract_json(text: str) -> str:
     text = text.strip()
@@ -54,25 +64,37 @@ def _extract_json(text: str) -> str:
 def chat_json(messages: list[dict], schema: Type[T], model: str | None = None, temperature: float = 0.0,
               max_attempts: int = 2) -> tuple[T, Usage]:
     """Call the model in JSON mode and validate against `schema`.
-    On invalid output, the validation error is sent back to the model once; then we raise."""
+    On invalid output, the validation error is sent back to the model once; then we raise.
+    Each call is traced as one generation (model, prompt version, tokens, cost, latency, errors)."""
     model = model or config.LLM_MODEL
     usage = Usage()
     msgs = list(messages)
     last_err = None
-    for _ in range(max_attempts):
-        t0 = time.perf_counter()
-        resp = client().chat.completions.create(
-            model=model, messages=msgs, temperature=temperature, response_format={"type": "json_object"},
-        )
-        usage.add(resp, int((time.perf_counter() - t0) * 1000))
-        content = resp.choices[0].message.content or ""
-        try:
-            return schema.model_validate(json.loads(_extract_json(content))), usage
-        except (json.JSONDecodeError, ValidationError) as e:
-            last_err = str(e)[:500]
-            usage.errors.append(last_err)
-            msgs = msgs + [
-                {"role": "assistant", "content": content},
-                {"role": "user", "content": f"Your output was invalid: {last_err}\nReturn ONLY corrected JSON."},
-            ]
-    raise ValueError(f"LLM output failed schema validation after {max_attempts} attempts: {last_err}")
+    version = observability.prompt_version(messages)
+    with observability.observe(_trace_name(schema), as_type="generation", model=model, version=version,
+                               input=observability.content(messages),
+                               model_parameters={"temperature": temperature},
+                               metadata={"prompt_version": version, "schema": schema.__name__}) as gen:
+        for _ in range(max_attempts):
+            t0 = time.perf_counter()
+            resp = client().chat.completions.create(
+                model=model, messages=msgs, temperature=temperature, response_format={"type": "json_object"},
+            )
+            usage.add(resp, int((time.perf_counter() - t0) * 1000))
+            content = resp.choices[0].message.content or ""
+            try:
+                result = schema.model_validate(json.loads(_extract_json(content)))
+            except (json.JSONDecodeError, ValidationError) as e:
+                last_err = str(e)[:500]
+                usage.errors.append(last_err)
+                msgs = msgs + [
+                    {"role": "assistant", "content": content},
+                    {"role": "user", "content": f"Your output was invalid: {last_err}\nReturn ONLY corrected JSON."},
+                ]
+                continue
+            gen.update(output=observability.content(result.model_dump()), **usage.trace_fields(model),
+                       metadata={"prompt_version": version, "schema": schema.__name__, "attempts": usage.attempts,
+                                 "latency_ms": usage.latency_ms, "validation_errors": len(usage.errors)})
+            return result, usage
+        gen.update(**usage.trace_fields(model))
+        raise ValueError(f"LLM output failed schema validation after {max_attempts} attempts: {last_err}")

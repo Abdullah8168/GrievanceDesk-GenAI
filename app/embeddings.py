@@ -1,10 +1,12 @@
 """Multilingual sentence embeddings (local, free), with a TF-IDF fallback if the model can't load."""
+import logging
 import threading
 
 import numpy as np
 
 from . import config
 
+log = logging.getLogger(__name__)
 _model = None
 _lock = threading.Lock()
 _failed = False
@@ -21,7 +23,7 @@ def _load():
                     from sentence_transformers import SentenceTransformer
                     _model = SentenceTransformer(config.EMBED_MODEL)
                 except Exception as e:  # noqa: BLE001
-                    print(f"[embeddings] could not load {config.EMBED_MODEL}: {e}")
+                    log.warning("could not load %s, using TF-IDF fallback: %s", config.EMBED_MODEL, e)
                     _failed = True
     return _model
 

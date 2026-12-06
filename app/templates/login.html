@@ -9,8 +9,14 @@
     <p><label>Password<br><input name="password" type="password" required></label></p>
     <button>Log in</button>
   </form>
+  {% if default_demo_passwords %}
   <p class="muted" style="margin-top:16px">Demo accounts: <b>office</b>/office123 (complaint office),
     <b>maintenance</b>/maintenance123 (department handler; also it_network, hostel, transport, cafeteria, academics,
     security, other), <b>officer</b>/officer123 (confidential cases), <b>admin</b>/admin123.</p>
+  {% else %}
+  <p class="muted" style="margin-top:16px">Demo accounts: <b>office</b> (complaint office), <b>maintenance</b>
+    (department handler; also it_network, hostel, transport, cafeteria, academics, security, other), <b>officer</b>
+    (confidential cases), <b>admin</b>. Ask the team for the demo password.</p>
+  {% endif %}
 </div>
 {% endblock %}

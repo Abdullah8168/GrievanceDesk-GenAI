@@ -234,3 +234,107 @@ def test_handler_cannot_reassign(handler):
     cid = new("AC not working in Room 5 Block A")
     with pytest.raises(ValueError):
         pipeline.correct(cid, handler, "department", "it_network")
+
+
+# ------------------------------------------------------------------ deployment security
+def test_production_requires_strong_secret(monkeypatch):
+    monkeypatch.setattr(config, "APP_ENV", "production")
+    monkeypatch.setattr(config, "SECRET_KEY", "dev-secret-change-me")
+    with pytest.raises(RuntimeError):
+        config.check_production_settings()
+    monkeypatch.setattr(config, "SECRET_KEY", "x" * 48)
+    config.check_production_settings()
+    monkeypatch.setattr(config, "APP_ENV", "development")
+    monkeypatch.setattr(config, "SECRET_KEY", "dev-secret-change-me")
+    config.check_production_settings()                                   # local development stays permissive
+
+
+def test_demo_password_override(monkeypatch):
+    assert auth.login("office", "office123")
+    monkeypatch.setattr(config, "DEMO_PASSWORD", "shared-demo-pass")
+    db.execute("DELETE FROM users")
+    auth.seed_users()
+    assert auth.login("office", "shared-demo-pass")
+    assert not auth.login("office", "office123")
+
+
+# ------------------------------------------------------------------ hosted demo
+def test_demo_seed_only_fills_empty_database(monkeypatch):
+    from app import demo
+    monkeypatch.setattr(config, "DEMO_SEED", False)
+    assert demo.seed_complaints() == 0
+    monkeypatch.setattr(config, "DEMO_SEED", True)
+    assert demo.seed_complaints() == len(demo.SAMPLES)
+    assert db.one("SELECT COUNT(*) n FROM complaints")["n"] == len(demo.SAMPLES)
+    assert demo.seed_complaints() == 0                                   # never seeds twice
+
+
+# ------------------------------------------------------------------ AI observability
+def test_tracing_is_noop_without_keys_and_versions_track_prompts(monkeypatch):
+    from app import observability
+    monkeypatch.setattr(config, "LANGFUSE_PUBLIC_KEY", "")
+    assert not observability.enabled()
+    with observability.observe("llm.test", as_type="generation") as gen:
+        gen.update(output="ignored")                                     # safe when tracing is off
+    with pytest.raises(ValueError):
+        with observability.observe("llm.test"):
+            raise ValueError("propagates unchanged")
+    base = [{"role": "system", "content": "prompt A"}, {"role": "user", "content": "complaint 1"}]
+    same_prompt = [{"role": "system", "content": "prompt A"}, {"role": "user", "content": "complaint 2"}]
+    edited = [{"role": "system", "content": "prompt B"}, {"role": "user", "content": "complaint 1"}]
+    assert observability.prompt_version(base) == observability.prompt_version(same_prompt)
+    assert observability.prompt_version(base) != observability.prompt_version(edited)
+
+
+def test_agent_tool_loop_with_scripted_llm(monkeypatch):
+    """Runs the tool-calling loop offline with a scripted model: tools execute, routing is recorded."""
+    import json
+    from types import SimpleNamespace as NS
+
+    class Call:
+        def __init__(self, i, name, args):
+            self.id, self.function = f"call_{i}", NS(name=name, arguments=json.dumps(args))
+
+        def model_dump(self):
+            return {"id": self.id, "type": "function",
+                    "function": {"name": self.function.name, "arguments": self.function.arguments}}
+
+    class Msg:
+        def __init__(self, calls):
+            self.tool_calls, self.content = calls or None, "" if calls else "Routed."
+
+        def model_dump(self):
+            return {"content": self.content}
+
+    text = "The AC in Room 12 Block A is not working"
+    cid = db.create_complaint(text, "web", "Ali", "ali@student.edu.pk")
+    pipeline._apply_triage(cid, text)
+    lifecycle.transition(cid, "TRIAGED", "system", "system")
+    dep = config.categories()[db.get_complaint(cid)["category"]]["department"]
+    script = iter([[("check_links", {}), ("get_missing_fields", {})],
+                   [("get_routing_rules", {"category": db.get_complaint(cid)["category"]}),
+                    ("submit_routing", {"primary_department": dep})],
+                   [("send_acknowledgement", {})], []])
+    fake = NS(chat=NS(completions=NS(create=lambda **kw: NS(
+        choices=[NS(message=Msg([Call(i, n, a) for i, (n, a) in enumerate(next(script))]))],
+        usage=NS(prompt_tokens=100, completion_tokens=20)))))
+    monkeypatch.setattr(agent, "client", lambda: fake)
+
+    res = agent.run_agent(cid)
+    assert res["error"] is None and res["steps"] == 5
+    assert [c["tool"] for c in res["calls"]] == ["check_links", "get_missing_fields", "get_routing_rules",
+                                                 "submit_routing", "send_acknowledgement"]
+    assert all(c["ok"] for c in res["calls"])
+    c = db.get_complaint(cid)
+    assert c["status"] == "PENDING_REVIEW" and c["recommended_department"] == dep      # recommend mode
+    assert len(agent.PROMPT_VERSION) == 10
+
+
+def test_health_reports_versions():
+    from fastapi.testclient import TestClient
+    from app import classifier, main, observability
+    body = TestClient(main.app).get("/api/health").json()
+    assert body["ok"] and body["version"] == config.APP_VERSION and body["tracing"] in {"off", "langfuse"}
+    assert body["prompt_versions"]["triage"] == observability.prompt_version(classifier.build_messages("x"))
+    assert body["prompt_versions"]["routing_agent"] == agent.PROMPT_VERSION
+    assert set(body["prompt_versions"]) == {"triage", "routing_agent", "draft_reply"}

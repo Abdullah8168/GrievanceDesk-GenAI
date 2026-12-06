@@ -1,5 +1,6 @@
 """FastAPI app: public complaint portal + tracking page, staff console (role-based), REST API, analytics, eval."""
 import json
+import logging
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -9,22 +10,29 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from . import agent, analytics, auth, config, db, emailer, lifecycle, linking, pipeline, sla
+from . import agent, analytics, auth, config, db, demo, emailer, lifecycle, linking, observability, pipeline, sla
+
+logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    config.check_production_settings()
     db.init_db()
     auth.seed_users()
     config.UPLOAD_DIR.mkdir(exist_ok=True)
     sla.start_monitor()
     emailer.start_inbox_poller(pipeline.handle_email_new, pipeline.handle_email_reply)
-    print(f"[startup] LLM configured: {config.llm_configured()} ({config.LLM_MODEL}); "
-          f"auto-routing: {config.AUTO_ROUTE_ENABLED}; email: {config.EMAIL_ENABLED}")
+    demo.seed_in_background()
+    log.info("startup: LLM configured=%s (%s); auto-routing=%s; email=%s", config.llm_configured(),
+             config.LLM_MODEL, config.AUTO_ROUTE_ENABLED, config.EMAIL_ENABLED)
+    log.info("AI tracing: %s", "Langfuse" if observability.enabled() else "off")
     yield
+    observability.flush()
 
 
-app = FastAPI(title="GrievanceDesk", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="GrievanceDesk", version=config.APP_VERSION, lifespan=lifespan)
 templates = Jinja2Templates(directory=str(config.ROOT / "app" / "templates"))
 templates.env.globals.update(departments=config.departments, dept_name=agent.dept_name, categories=config.CATEGORIES,
                              urgencies=config.URGENCIES, states=lifecycle.STATES)
@@ -123,7 +131,7 @@ def track_confirm(token: str, fixed: str = Form(...), comment: str = Form("")):
 # =============================================================== auth
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, error: str = ""):
-    return render(request, "login.html", {"error": error})
+    return render(request, "login.html", {"error": error, "default_demo_passwords": not config.DEMO_PASSWORD})
 
 
 @app.post("/login")
@@ -334,5 +342,15 @@ def api_track(token: str):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "llm_configured": config.llm_configured(), "model": config.LLM_MODEL,
+    from . import classifier, rag
+    return {"ok": True, "version": config.APP_VERSION, "environment": config.APP_ENV,
+            "llm_configured": config.llm_configured(), "model": config.LLM_MODEL,
+            "small_model": config.LLM_SMALL_MODEL,
+            "embedding_model": config.EMBED_MODEL if config.EMBEDDINGS_ENABLED else "TF-IDF fallback",
+            "prompt_versions": {
+                "triage": observability.prompt_version(classifier.build_messages("")),
+                "routing_agent": agent.PROMPT_VERSION,
+                "draft_reply": observability.prompt_version([{"role": "system", "content": rag.DRAFT_PROMPT}, {}]),
+            },
+            "tracing": "langfuse" if observability.enabled() else "off",
             "email_enabled": config.EMAIL_ENABLED, "auto_route": config.AUTO_ROUTE_ENABLED}

@@ -6,6 +6,7 @@
 - Reassignment keeps the complaint-level deadline but gives the new department a fresh first-response timer.
 - Escalation ladder: 75% -> warn handler, 100% -> department head, 150% -> administration.
 """
+import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from . import config, db
 from .emailer import send_email
 
+log = logging.getLogger(__name__)
 PKT = timezone(timedelta(hours=5))
 MAX_DAYS = 400
 
@@ -179,7 +181,7 @@ def start_monitor() -> None:
             try:
                 check_once()
             except Exception as e:  # noqa: BLE001
-                print(f"[sla] error: {e}")
+                log.exception("SLA check failed: %s", e)
             time.sleep(config.SLA_CHECK_SECONDS)
 
     threading.Thread(target=loop, daemon=True, name="sla-monitor").start()

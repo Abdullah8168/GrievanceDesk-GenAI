@@ -3,6 +3,10 @@
 AI-powered complaint triage, routing and tracking for universities, in English, Urdu and Roman Urdu.
 AI-4009 Generative AI, Pure Product track. Abdullah Tahir (21i-0708), Abdullah Shoaib (21i-0645).
 
+**Status:** Assignment 4 in progress. Deployment, CI/CD and AI tracing are in place; extended evaluation,
+analytics trends and product documentation are being added.
+**Live demo:** Hugging Face Space (link added once the Space is configured, see [Deployment](#deployment)).
+
 ## What is implemented (Assignment 3, about 65% of the product)
 
 | Area | What works | AI / deterministic |
@@ -22,11 +26,14 @@ AI-4009 Generative AI, Pure Product track. Abdullah Tahir (21i-0708), Abdullah S
 | Email safety | auto-reply/no-reply detection, loop guard, per-sender and per-recipient rate limits, per-thread cap | deterministic |
 | Evaluation | stage-wise evaluation of 9 components + 28 functional tests (see below) | |
 
-## Run
+## Run locally
+
+Requires Python 3.10–3.12 (PyTorch has no wheels for newer versions yet).
 
 ```powershell
-python -m venv --system-site-packages .venv
+py -3.12 -m venv .venv
 .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU-only build, much smaller
 pip install -r requirements.txt
 copy .env.example .env      # add LLM_API_KEY (free Groq key: https://console.groq.com/keys)
 python -c "from app import embeddings; embeddings.embed(['warm-up'])"   # one-time model download (~470 MB)
@@ -35,15 +42,63 @@ uvicorn app.main:app --reload
 
 - Complaint portal: http://localhost:8000
 - Staff console: http://localhost:8000/login. Demo users: `office`/office123, `maintenance`/maintenance123
-  (any department key + 123), `officer`/officer123 (confidential cases), `admin`/admin123
-- Analytics: /analytics · Evaluation: /eval · API docs: /docs
+  (any department key + 123), `officer`/officer123 (confidential cases), `admin`/admin123.
+  Set `DEMO_PASSWORD` to give all demo accounts one shared password instead.
+- Analytics: /analytics · Evaluation: /eval · API docs: /docs · Health and versions: /api/health
 
 Without an API key the app still runs (keyword triage + rule routing).
+
+## Run with Docker
+
+```powershell
+copy .env.example .env      # add LLM_API_KEY and a random SECRET_KEY
+docker compose up --build
+curl http://localhost:8000/api/health
+```
+
+The image runs as a non-root user, has the embedding model built in, and stores the database and uploads in the
+`appdata` volume. `.env` is never copied into the image (`.dockerignore`).
+
+## Deployment
+
+The product is deployed to a **Hugging Face Space** (Docker SDK) by GitHub Actions:
+
+1. `CI` (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: functional tests, an
+   offline evaluation run (no LLM key, no embeddings, no email) and a Docker image build.
+2. `Deploy` (`.github/workflows/deploy.yml`) runs only after CI succeeds on `main` and uploads the repository to
+   the Space with `deploy/huggingface/upload_space.py`. The Space builds and starts the image.
+
+One-time setup:
+
+| Where | Name | Value |
+|---|---|---|
+| GitHub → Settings → Secrets → Actions | `HF_TOKEN` | Hugging Face access token with write access |
+| GitHub → Settings → Variables → Actions | `HF_SPACE_ID` | e.g. `your-hf-user/grievancedesk` (create an empty Docker Space first) |
+| Space → Settings → Secrets | `LLM_API_KEY`, `SECRET_KEY`, `DEMO_PASSWORD`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | keep out of the repository |
+| Space → Settings → Variables | `APP_ENV=production`, `DEMO_SEED=true`, `LANGFUSE_HOST` | |
+
+With `APP_ENV=production` the app refuses to start unless `SECRET_KEY` is a random value of at least 32 characters
+(`python -c "import secrets; print(secrets.token_urlsafe(48))"`). Space storage is reset on restart, so
+`DEMO_SEED=true` loads sample complaints into the empty database. Until the GitHub secret and variable exist,
+the deploy job skips with a notice.
+
+## AI observability
+
+With `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, every LLM call and every routing-agent tool call is
+traced in Langfuse with the model, prompt version, latency, token usage, cost and errors, grouped per complaint.
+Prompt versions are content hashes of each prompt, also shown on `/api/health`. Complaint text and model outputs
+are **not** sent unless `LANGFUSE_CAPTURE_CONTENT=true` (use only with synthetic data). Without keys, tracing is
+off and the app is unaffected. Application logs use Python `logging` (`LOG_LEVEL`).
+
+## Configuration
+
+All settings are environment variables, documented in `.env.example`. API keys and passwords live in `.env`
+locally and in GitHub or Space secrets when deployed; they are never committed.
 
 ## Evaluate
 
 ```powershell
-python -m pytest -q                      # 28 functional workflow tests
+python -m pytest -q                      # functional workflow tests (also run by CI)
 python -m eval.run_eval --no-llm         # baselines only (no API calls)
 python -m eval.run_eval                  # full: LLM systems, agent, RAG drafting (cached, resumable)
 ```
