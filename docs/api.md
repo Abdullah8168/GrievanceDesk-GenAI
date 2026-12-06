@@ -108,12 +108,16 @@ Errors: `404 {"detail": "not found"}` for an unknown token.
 ### `GET /api/health` - health and configuration
 
 ```json
-{"ok": true, "llm_configured": false, "model": "openai/gpt-oss-120b", "email_enabled": false, "auto_route": false}
+{"ok": true, "version": "0.7.0", "environment": "production", "llm_configured": false,
+ "model": "openai/gpt-oss-120b", "small_model": "openai/gpt-oss-20b", "embedding_model": "TF-IDF fallback",
+ "prompt_versions": {"triage": "f44a7197b8", "routing_agent": "b10748a8a9", "draft_reply": "df24359a6f"},
+ "tracing": "langfuse", "email_enabled": false, "auto_route": false}
 ```
 
 `llm_configured` is true when `LLM_API_KEY` is set (or the base URL is local). The Docker `HEALTHCHECK` calls this
-endpoint every 30 seconds. The A4 version adds the app version, model and prompt versions to this response
-[[A4-UPDATE]].
+endpoint every 30 seconds. The example is the live demo's response: `version` is the app version, `prompt_versions`
+are content hashes of the triage, routing-agent and drafting prompts (the same values are recorded on every Langfuse
+trace), `embedding_model` shows whether the TF-IDF fallback is in use, and `tracing` whether Langfuse is on.
 
 ## 3. Public form endpoints (complaint portal and tracking page)
 

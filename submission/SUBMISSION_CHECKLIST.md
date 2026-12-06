@@ -18,7 +18,7 @@
 - [ ] Full evaluation run with the LLM key (`python -m eval.run_eval`); real results committed
 - [ ] Human evaluation sheets filled by both raters and scored (`python -m eval.human_eval score`)
 - [ ] Load test run against the deployed URL; latency p50/p95 and cost added to the report
-- [ ] Every `[[A4-UPDATE]]` and `[[INPUT-NEEDED]]` placeholder in `docs/` and `submission/` replaced
+- [ ] No `[[A4-UPDATE]]` or `[[INPUT-NEEDED]]` marker left in `docs/` and `submission/` (`git grep -n "A4-UPDATE\|INPUT-NEEDED"`)
 - [ ] Paper is 4 to 6 pages after compiling
 - [ ] Both members have pushed commits and can explain every part (`Demo_and_Viva_Script.md`)
 - [ ] No `.env`, keys or PDFs of the brief committed (`git ls-files | findstr /i ".env .pdf"` shows only `.env.example`)

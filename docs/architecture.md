@@ -5,8 +5,8 @@ universities. This document describes the system architecture, the components an
 model, which parts use AI and which use deterministic code, the deployment view and the security model.
 
 **Scope of this document.** It describes the code on `main`, including the hardened container, structured logging,
-demo seeding, Langfuse tracing, CI and the deployment to Render. Figures that depend on the final evaluation run are
-marked [[A4-UPDATE]].
+demo seeding, Langfuse tracing, CI and the deployment to Render (https://grievancedesk.onrender.com). Evaluation
+figures are in `submission/product_evaluation_report.md` and `docs/ai_card.md`.
 
 | Related document | Content |
 |---|---|
