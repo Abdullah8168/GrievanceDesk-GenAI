@@ -5,8 +5,8 @@ universities. This document describes the system architecture, the components an
 model, which parts use AI and which use deterministic code, the deployment view and the security model.
 
 **Scope of this document.** It describes the code on `main`, including the hardened container, structured logging,
-demo seeding, Langfuse tracing, CI and the deployment to Render. Figures that depend on the final evaluation run are
-marked [[A4-UPDATE]].
+demo seeding, Langfuse tracing, CI and the deployment to Render (https://grievancedesk.onrender.com). Evaluation
+figures are in `submission/product_evaluation_report.md` and `docs/ai_card.md`.
 
 | Related document | Content |
 |---|---|
@@ -395,7 +395,7 @@ flowchart LR
 | CI (`.github/workflows/ci.yml`) | On every push to `main`, every pull request and on demand: Python 3.12, offline environment (`LLM_API_KEY` empty, `EMBEDDINGS_ENABLED=false`, `EMAIL_ENABLED=false`), `python -m pytest -q`, `python -m eval.run_eval --no-llm --quick --skip-tests`, then a Docker image build (not pushed) |
 | CD (`.github/workflows/deploy.yml`) | Triggered by a successful CI run for a push to `main`, or manually. The `render` job calls the Render deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`) with the commit SHA and skips with a notice when the secret is missing. An optional job uploads the repository to a Hugging Face Space (`HF_TOKEN` secret, `HF_SPACE_ID` variable) with `deploy/huggingface/upload_space.py`; Docker Spaces need a paid plan, so the demo does not use it |
 | Hosted runtime | Render web service from `render.yaml` (Docker, free plan, 512 MB, health check `/api/health`, `autoDeploy: false`). Runtime secrets and the LLM and Langfuse settings are entered in the Render dashboard, never in the repository or the workflow. 512 MB cannot hold the multilingual embedding model, so the service sets `EMBEDDINGS_ENABLED=false` and uses the TF-IDF fallback. The disk is not persistent: the SQLite database starts empty after a restart and `DEMO_SEED=true` reseeds nine sample complaints. The free service sleeps when idle. Public URL: see the README |
-| LLM provider | Any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`): Groq is the code default and was used for the Assignment 3 evaluation; the hosted demo uses Cerebras with `gpt-oss-120b` |
+| LLM provider | Any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`): Groq is the code default and was used for the Assignment 3 evaluation; the hosted demo has no LLM key and runs the keyword triage and rule routing fallback |
 | Observability | Structured logging (`LOG_LEVEL`). Langfuse tracing of LLM generations and agent tool calls with model, prompt version (content hash of the fixed prompt), latency, tokens, cost and errors; prompt text and complaint content are not sent unless `LANGFUSE_CAPTURE_CONTENT=true`. `/api/health` shows the app version, models, embedding model, prompt versions and whether tracing is on |
 | Email | Off by default (`EMAIL_ENABLED=false`): outgoing mail is recorded in the conversation as "simulated" so every workflow can be demonstrated. Real Gmail delivery needs `EMAIL_USER` and an App Password in `EMAIL_PASS` |
 

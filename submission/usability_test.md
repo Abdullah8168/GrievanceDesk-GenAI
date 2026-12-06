@@ -27,7 +27,7 @@ compared with handling complaints by hand.
 | Item | Details |
 |---|---|
 | Product | The deployed demo (https://grievancedesk.onrender.com) or a local instance with `DEMO_SEED=false` and an empty database; email disabled (simulation mode) |
-| Complaint sets | Two sets of 10 synthetic complaints, **Set A** and **Set B**, matched in mix: 4 English, 3 Roman Urdu, 2 Urdu script, 1 code-mixed; each set contains 1 critical safety complaint, 1 confidential (harassment) complaint, 1 complaint missing a required detail, 1 duplicate of another complaint in the set, and 6 routine complaints. Complaint texts and gold labels are taken from `data/triage_test.jsonl`; for the duplicate, the team writes a reworded copy of one complaint of the set in another language and labels it with the guideline. The chosen complaints are listed in the data sheet [[INPUT-NEEDED: the complaint ids chosen for Set A and Set B]] |
+| Complaint sets | Two sets of 10 synthetic complaints, **Set A** and **Set B**, matched in mix: 4 English, 3 Roman Urdu, 2 Urdu script, 1 code-mixed; each set contains 1 critical safety complaint, 1 confidential (harassment) complaint, 1 complaint missing a required detail, 1 duplicate of another complaint in the set, and 6 routine complaints. Complaint texts and gold labels are taken from `data/triage_test.jsonl`; for the duplicate, the team writes a reworded copy of one complaint of the set in another language and labels it with the guideline. The complaint ids chosen for each set are recorded on the data sheet before the first session |
 | Manual-condition kit | The 10 complaints of the set as a numbered list (as they would arrive in an inbox), the one-page category and urgency table from `docs/labelling_guideline.md`, the department list from `data/departments.json`, and a blank answer sheet (section 8.2) |
 | Accounts | Staff account `office` on the test instance; complainant tasks need no account |
 | Timing | Stopwatch or phone timer; the facilitator records times |
@@ -192,22 +192,24 @@ multiply by 2.5 (range 0-100).
 
 ## 9. Results
 
-To be filled after the sessions [[INPUT-NEEDED: usability test results for P1-P3]].
+**Status: not yet run.** The protocol, tasks and sheets above are ready; the sessions with three participants have
+not taken place, so the tables below are empty and no usability result is claimed in the paper or the product
+evaluation report.
 
 **Complaint-office time and accuracy (10 complaints)**
 
 | Participant | Manual time (s) | GrievanceDesk time (s) | Time saved | Manual accuracy | GrievanceDesk accuracy |
 |---|---|---|---|---|---|
-| P1 | [[INPUT-NEEDED]] | | | | |
-| P2 | [[INPUT-NEEDED]] | | | | |
-| P3 | [[INPUT-NEEDED]] | | | | |
+| P1 | | | | | |
+| P2 | | | | | |
+| P3 | | | | | |
 | Mean (range) | | | | | |
 
 **Complainant tasks**
 
 | Task | P1 | P2 | P3 | Success rate | Mean time (s) |
 |---|---|---|---|---|---|
-| A1 submit with photo | [[INPUT-NEEDED]] | | | | |
+| A1 submit with photo | | | | | |
 | A2 read status | | | | | |
 | A3 answer information request | | | | | |
 | A4 reopen | | | | | |
@@ -216,14 +218,14 @@ To be filled after the sessions [[INPUT-NEEDED: usability test results for P1-P3
 
 | Role | P1 | P2 | P3 | Mean |
 |---|---|---|---|---|
-| Complainant | [[INPUT-NEEDED]] | | | |
-| Staff | [[INPUT-NEEDED]] | | | |
+| Complainant | | | | |
+| Staff | | | | |
 
 **Problems found and actions**
 
 | Problem | Seen by | Severity | Action taken or planned |
 |---|---|---|---|
-| [[INPUT-NEEDED]] | | | |
+| | | | |
 
 ## 10. Limitations
 

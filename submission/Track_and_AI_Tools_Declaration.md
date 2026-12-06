@@ -23,7 +23,7 @@ Our track evidence is the system demonstration paper, the product evaluation rep
 
 | Model / service | Used for |
 |---|---|
-| `gpt-oss-120b` and `gpt-oss-20b` through an OpenAI-compatible API (Groq during development and Assignment 3 evaluation; Cerebras for the deployed product) | Complaint triage, routing agent (tool calling), RAG reply drafting, LLM judge in the evaluation |
+| `gpt-oss-120b` and `gpt-oss-20b` through an OpenAI-compatible API (Groq during development and the Assignment 3 evaluation; the deployed demo runs without an LLM key, using the keyword and rule fallback) | Complaint triage, routing agent (tool calling), RAG reply drafting, LLM judge in the evaluation |
 | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Multilingual embeddings for duplicate linking and SOP retrieval (TF-IDF fallback on the free host) |
 | Langfuse Cloud | Tracing of model and tool calls (model, prompt version, latency, tokens, cost, errors); not a generative tool |
 
@@ -33,7 +33,7 @@ Our track evidence is the system demonstration paper, the product evaluation rep
   evaluation, and can explain every component.
 - Synthetic evaluation data was checked against `docs/labelling_guideline.md`; evaluation numbers in our
   documents come only from our own runs (`results/`), never from the AI tool.
-- Human evaluation ratings were given by people, not by an AI model; the LLM judge was compared against them.
+- The human evaluation (two raters, weighted kappa, LLM-judge agreement) is prepared in `eval/human_eval.py` but was not run, so no human or judge scores are reported.
 - Market size, pricing and the funding ask in the pitch are our own proposals and are labelled as such.
 
 ## 3. Contribution statement

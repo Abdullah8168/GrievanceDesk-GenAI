@@ -161,7 +161,7 @@ asked to confirm the fix yourself.
 | Item | Notes |
 |---|---|
 | Python | 3.10 or newer (the code uses `X \| None` type syntax). Tested with 3.10.11 on Windows and 3.12 in CI and Docker |
-| LLM API key | A key for any OpenAI-compatible provider that serves a `gpt-oss` model. The hosted demo uses Cerebras (`LLM_BASE_URL=https://api.cerebras.ai/v1`, `LLM_MODEL=gpt-oss-120b`); the code defaults to Groq (free key from https://console.groq.com/keys, starts with `gsk_`). Optional: without a key the app runs with keyword triage and rule routing |
+| LLM API key | A key for any OpenAI-compatible provider that serves a `gpt-oss` model. The hosted demo has no LLM key and runs the keyword and rule fallback; the code defaults to Groq (free key from https://console.groq.com/keys, starts with `gsk_`). Optional: without a key the app runs with keyword triage and rule routing |
 | Disk / network | About 470 MB for the embedding model on first use (or baked into the Docker image) |
 | Docker | Docker Desktop or Docker Engine with Compose v2, for the container setup |
 | Accounts for hosting | GitHub repository admin access, a Render account, an LLM provider key, optionally a Langfuse Cloud project and a Gmail account with an App Password |
