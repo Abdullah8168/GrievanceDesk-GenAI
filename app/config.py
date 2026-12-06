@@ -60,8 +60,15 @@ SLA_SCALE = float(os.getenv("SLA_SCALE", "1.0"))  # e.g. 0.0167: hours behave li
 SLA_CHECK_SECONDS = int(os.getenv("SLA_CHECK_SECONDS", "30"))
 SLA_CALENDAR_HOURS_ONLY = _bool("SLA_CALENDAR_HOURS_ONLY", False)  # demo: ignore working hours/holidays
 
-# ---- Logging ----
+# ---- Logging and AI observability ----
+APP_VERSION = "0.7.0"
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+# Langfuse tracing of LLM generations and agent tool calls; off when the keys are empty.
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+LANGFUSE_HOST = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com")
+# Complaint text and model outputs are only sent to the tracing backend when this is true (synthetic data only).
+LANGFUSE_CAPTURE_CONTENT = _bool("LANGFUSE_CAPTURE_CONTENT", False)
 
 # ---- Security / storage ----
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()   # "production" enforces secure settings

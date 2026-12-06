@@ -267,3 +267,20 @@ def test_demo_seed_only_fills_empty_database(monkeypatch):
     assert demo.seed_complaints() == len(demo.SAMPLES)
     assert db.one("SELECT COUNT(*) n FROM complaints")["n"] == len(demo.SAMPLES)
     assert demo.seed_complaints() == 0                                   # never seeds twice
+
+
+# ------------------------------------------------------------------ AI observability
+def test_tracing_is_noop_without_keys_and_versions_track_prompts(monkeypatch):
+    from app import observability
+    monkeypatch.setattr(config, "LANGFUSE_PUBLIC_KEY", "")
+    assert not observability.enabled()
+    with observability.observe("llm.test", as_type="generation") as gen:
+        gen.update(output="ignored")                                     # safe when tracing is off
+    with pytest.raises(ValueError):
+        with observability.observe("llm.test"):
+            raise ValueError("propagates unchanged")
+    base = [{"role": "system", "content": "prompt A"}, {"role": "user", "content": "complaint 1"}]
+    same_prompt = [{"role": "system", "content": "prompt A"}, {"role": "user", "content": "complaint 2"}]
+    edited = [{"role": "system", "content": "prompt B"}, {"role": "user", "content": "complaint 1"}]
+    assert observability.prompt_version(base) == observability.prompt_version(same_prompt)
+    assert observability.prompt_version(base) != observability.prompt_version(edited)

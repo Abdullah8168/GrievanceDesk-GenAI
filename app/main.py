@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from . import agent, analytics, auth, config, db, demo, emailer, lifecycle, linking, pipeline, sla
+from . import agent, analytics, auth, config, db, demo, emailer, lifecycle, linking, observability, pipeline, sla
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -27,10 +27,12 @@ async def lifespan(_app: FastAPI):
     demo.seed_in_background()
     log.info("startup: LLM configured=%s (%s); auto-routing=%s; email=%s", config.llm_configured(),
              config.LLM_MODEL, config.AUTO_ROUTE_ENABLED, config.EMAIL_ENABLED)
+    log.info("AI tracing: %s", "Langfuse" if observability.enabled() else "off")
     yield
+    observability.flush()
 
 
-app = FastAPI(title="GrievanceDesk", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="GrievanceDesk", version=config.APP_VERSION, lifespan=lifespan)
 templates = Jinja2Templates(directory=str(config.ROOT / "app" / "templates"))
 templates.env.globals.update(departments=config.departments, dept_name=agent.dept_name, categories=config.CATEGORIES,
                              urgencies=config.URGENCIES, states=lifecycle.STATES)
