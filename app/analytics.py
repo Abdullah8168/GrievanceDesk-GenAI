@@ -1,12 +1,80 @@
-"""Administrative analytics. Confidential (sensitive) complaints are always excluded."""
+"""Administrative analytics. Confidential (sensitive) complaints are always excluded.
+
+Time conventions of the trend / weekly-report helpers: timestamps are stored in UTC; weeks are ISO weeks
+(Monday-Sunday) in Pakistan time (PKT, UTC+5), labelled "YYYY-Www"; a complaint belongs to the week of its
+submission time (complaints.created_at)."""
+import re
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config, db, lifecycle
+from .sla import PKT
+
+UTC = timezone.utc
 
 
 def _hours(a: str, b: str) -> float:
     return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds() / 3600
+
+
+def _dt(ts: str) -> datetime:
+    """Stored ISO timestamp -> aware datetime (naive values are treated as UTC)."""
+    d = datetime.fromisoformat(ts)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def _iso(d: datetime) -> str:
+    """Same format as db.now_iso(), so it can be compared with stored timestamps in SQL."""
+    return d.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _monday(d: datetime) -> datetime:
+    """Start (Monday 00:00 PKT) of the ISO week containing d."""
+    local = d.astimezone(PKT)
+    return (local - timedelta(days=local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def week_key(d: datetime) -> str:
+    y, w, _ = d.astimezone(PKT).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def week_start(key: str) -> datetime:
+    """Monday 00:00 PKT of an ISO week given as 'YYYY-Www'. Raises ValueError if malformed or out of range."""
+    m = re.fullmatch(r"(\d{4})-W(\d{1,2})", (key or "").strip())
+    if not m:
+        raise ValueError(f"week must look like 2026-W48, got {key!r}")
+    return datetime.fromisocalendar(int(m[1]), int(m[2]), 1).replace(tzinfo=PKT)
+
+
+def weekly_trends(weeks: int = 8, now: datetime | None = None) -> dict:
+    """Non-confidential complaints submitted per ISO week for the last `weeks` weeks (the current, still running
+    week is the last one and is flagged `partial`), overall and per category, with week-over-week change."""
+    now, weeks = now or datetime.now(UTC), max(1, weeks)
+    current = _monday(now)
+    starts = [current - timedelta(weeks=i) for i in range(weeks, -1, -1)]   # one extra week: change of the first
+    keys = [week_key(s) for s in starts]
+    rows = db.query("SELECT created_at, category FROM complaints WHERE sensitive = 0 AND created_at >= ?",
+                    (_iso(starts[0]),))
+    total, per_cat = Counter(), defaultdict(Counter)
+    for r in rows:
+        k = week_key(_dt(r["created_at"]))
+        if k in keys:
+            total[k] += 1
+            per_cat[r["category"] or "pending"][k] += 1
+    out = []
+    for prev, k, s in zip(keys, keys[1:], starts[1:]):
+        n, p = total[k], total[prev]
+        out.append({"week": k, "start": s.date().isoformat(), "end": (s + timedelta(days=6)).date().isoformat(),
+                    "total": n, "prev": p, "change": n - p,
+                    "change_pct": round(100 * (n - p) / p, 1) if p else None, "partial": s == current})
+    shown = keys[1:]
+    cats = [{"category": c, "counts": [cnt[k] for k in shown], "total": sum(cnt[k] for k in shown),
+             "change": cnt[keys[-1]] - cnt[keys[-2]]} for c, cnt in per_cat.items()]
+    cats = sorted((c for c in cats if c["total"]), key=lambda c: (-c["total"], c["category"]))
+    return {"weeks": out, "categories": cats, "total": sum(w["total"] for w in out),
+            "max": max([w["total"] for w in out] + [1]),
+            "cat_max": max([n for c in cats for n in c["counts"]] + [1])}
 
 
 def summary() -> dict:
