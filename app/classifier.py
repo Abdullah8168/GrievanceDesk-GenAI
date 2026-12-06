@@ -21,7 +21,11 @@ Return ONLY a JSON object with these keys:
 - sensitive: true if it involves harassment, sexual misconduct, discrimination, bullying, threats against a person,
   staff/faculty misconduct towards a student, mental-health or medical emergencies, or other personal matters
 - sensitivity_reason: short reason or null
-- location: specific place in English ("Room 214, Block C", "Library", "Gate 2", "Hostel 3"), or null
+- location: specific place in English ("Room 214, Block C", "Library", "Gate 2", "Hostel 3"), or null.
+  Only a place the complaint LITERALLY names (translate it to English, never add numbers or names that are not in
+  the text). Use null for generic words without a number or name ("my room", "the hostel", "washroom", "class")
+  and never infer a place from the topic: a warden or mess complaint is not "Hostel", and services (LMS, portal,
+  WiFi, email) are systems, not locations.
 - route: bus route ("Route 7") or null
 - course: course name ("Data Structures") or null
 - system: IT system/device ("LMS", "student portal", "WiFi", "printer", "projector", "lab PCs") or null
@@ -73,6 +77,11 @@ FEW_SHOT = [
       "sensitivity_reason": None, "location": None, "route": None, "course": None, "system": "student portal",
       "language": "roman_ur", "summary": "Wrong fee challan has blocked course registration on the portal.",
       "confidence": 0.55}),
+    ("Mere kamre ka pankha 3 din se kharab hai, warden sunta hi nahi",
+     {"category": "maintenance", "secondary_categories": ["hostel"], "urgency": "medium", "sensitive": False,
+      "sensitivity_reason": None, "location": None, "route": None, "course": None, "system": None,
+      "language": "roman_ur", "summary": "Fan in the student's room broken for 3 days; warden not responding.",
+      "confidence": 0.8}),
     ("bohat masla hai koi kuch nahi karta",
      {"category": "other", "secondary_categories": [], "urgency": "low", "sensitive": False,
       "sensitivity_reason": None, "location": None, "route": None, "course": None, "system": None,
