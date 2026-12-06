@@ -69,6 +69,8 @@ _PLACEHOLDER_SECRETS = {"", "dev-secret-change-me", "change-this-to-a-long-rando
 SECRET_KEY = os.getenv("SECRET_KEY", "") or "dev-secret-change-me"
 # Optional shared password for the seeded demo staff accounts; when empty they use "<username>123".
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
+# Hosted demo: submit sample complaints into an empty database at start-up (storage resets on restart).
+DEMO_SEED = _bool("DEMO_SEED", False)
 DB_PATH = Path(os.getenv("DB_PATH", str(ROOT / "grievancedesk.db")))
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(ROOT / "uploads")))
 MAX_UPLOAD_MB = 5

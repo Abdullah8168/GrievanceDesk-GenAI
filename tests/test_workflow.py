@@ -256,3 +256,14 @@ def test_demo_password_override(monkeypatch):
     auth.seed_users()
     assert auth.login("office", "shared-demo-pass")
     assert not auth.login("office", "office123")
+
+
+# ------------------------------------------------------------------ hosted demo
+def test_demo_seed_only_fills_empty_database(monkeypatch):
+    from app import demo
+    monkeypatch.setattr(config, "DEMO_SEED", False)
+    assert demo.seed_complaints() == 0
+    monkeypatch.setattr(config, "DEMO_SEED", True)
+    assert demo.seed_complaints() == len(demo.SAMPLES)
+    assert db.one("SELECT COUNT(*) n FROM complaints")["n"] == len(demo.SAMPLES)
+    assert demo.seed_complaints() == 0                                   # never seeds twice

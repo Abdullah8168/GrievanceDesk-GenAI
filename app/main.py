@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from . import agent, analytics, auth, config, db, emailer, lifecycle, linking, pipeline, sla
+from . import agent, analytics, auth, config, db, demo, emailer, lifecycle, linking, pipeline, sla
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ async def lifespan(_app: FastAPI):
     config.UPLOAD_DIR.mkdir(exist_ok=True)
     sla.start_monitor()
     emailer.start_inbox_poller(pipeline.handle_email_new, pipeline.handle_email_reply)
+    demo.seed_in_background()
     log.info("startup: LLM configured=%s (%s); auto-routing=%s; email=%s", config.llm_configured(),
              config.LLM_MODEL, config.AUTO_ROUTE_ENABLED, config.EMAIL_ENABLED)
     yield
