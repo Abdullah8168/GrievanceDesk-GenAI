@@ -4,13 +4,25 @@ This card documents every AI component in GrievanceDesk: the models and versions
 results, known limitations, risks, safeguards and monitoring. It follows the "AI proposes, code decides" design
 described in [`docs/architecture.md`](architecture.md#7-where-ai-is-used-and-where-code-decides).
 
-**About the numbers.** All figures below come from `results/eval_report.md` / `results/eval_results.json`, the
-Assignment 3 evaluation run of 2026-11-28 on synthetic data (`data/`). In that run the LLM was used for the triage
-stages only (category, urgency, sensitivity, extraction); linking, routing, retrieval and the injection test were
-measured without LLM calls, and the routing agent and reply drafting were not scored because of provider rate limits.
-The Assignment 4 evaluation (branch `feat/evaluation-suite`) replaces these figures with larger test sets, alternative
-comparisons, human evaluation and load tests. Every figure that will be replaced is marked [[A4-UPDATE]] (for tables,
-in the table caption).
+**About the numbers.** Two measured runs, both on synthetic data (`data/`):
+
+- **A3 evaluation (LLM):** `results/eval_report.md` / `results/eval_results.json`, run of 2026-11-28 with Groq
+  `openai/gpt-oss-120b` and `openai/gpt-oss-20b`. The LLM was used for the triage stages only (category, urgency,
+  sensitivity, extraction); linking, routing, retrieval and the injection test were measured without LLM calls, and
+  the routing agent and reply drafting were not scored because of provider rate limits.
+- **A4 offline fallback evaluation (no LLM):** `results/offline_fallback/eval_report.md` /
+  `results/offline_fallback/eval_results.json`, run of 2026-12-06 with no LLM key and `EMBEDDINGS_ENABLED=false`.
+  It measures the **fallback path**, which runs when the LLM is unavailable and is also what the live demo
+  (https://grievancedesk.onrender.com) runs: keyword triage + safety rules, rule routing, TF-IDF linking and
+  retrieval, and a fixed holding reply. It covers the extended A4 sets (105 injection attacks, 78 robustness cases,
+  113 routing cases, 110 drafting requests) plus the 180 triage complaints and 150 pairs. These figures do **not**
+  measure the LLM system.
+
+Not done for A4: the LLM run of the extended sets, routing-agent scoring with the LLM, claim-level drafting
+faithfulness and LLM-judge validation, human evaluation by two raters, a load test of the deployed system,
+LLM-in-the-loop injection and real-email tests. No LLM API key could be obtained for A4 (the provider required a
+payment card and sign-up was blocked), and no human raters or participants were available. No figures are given for
+these items.
 
 ## 1. Component overview
 
@@ -32,17 +44,18 @@ spelling normaliser) and the **keyword/regex baseline**, which is the fallback t
 |---|---|---|---|---|
 | `openai/gpt-oss-120b` | Open-weight LLM (Apache 2.0) | Groq OpenAI-compatible API (`LLM_BASE_URL=https://api.groq.com/openai/v1`) | `LLM_MODEL`; temperature 0.0 for triage and routing, 0.2 for drafting; JSON mode for triage, drafting and judge; client timeout 60 s, up to 5 SDK retries with back-off for rate limits and transient errors | Model ID only; the provider controls the weights. Provider renames are handled by changing `LLM_MODEL` |
 | `openai/gpt-oss-20b` | Open-weight LLM (Apache 2.0) | Groq | `LLM_SMALL_MODEL`; used only as the evaluated alternative | Model ID only |
-| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Multilingual sentence-embedding model, 384-dimensional vectors, Urdu among its training languages | Local on CPU; baked into the Docker image at build time (Phase 1 branch) | `EMBED_MODEL`, `EMBEDDINGS_ENABLED`; vectors are L2-normalised | Downloaded at image build; a fixed revision is not pinned yet [[A4-UPDATE]] |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Multilingual sentence-embedding model, 384-dimensional vectors, Urdu among its training languages | Local on CPU; baked into the Docker image at build time (Phase 1 branch) | `EMBED_MODEL`, `EMBEDDINGS_ENABLED`; vectors are L2-normalised | Downloaded at image build; a fixed revision is not pinned (future work). The live demo does not load it (`EMBEDDINGS_ENABLED=false`, TF-IDF fallback) |
 | Character n-gram TF-IDF (scikit-learn) | Classical baseline | In process | `char_wb`, n = 3-5 | Code |
 
 Prompt versions: the triage system prompt and seven few-shot examples (`classifier.SYSTEM_PROMPT`, `FEW_SHOT`), the
 agent prompt and tool specifications (`agent.AGENT_PROMPT`, `TOOL_SPECS`), the drafting prompt (`rag.DRAFT_PROMPT`)
-and the judge prompt (`eval.run_eval.JUDGE`) are versioned in Git. The observability work records a short content
-hash of the fixed part of each prompt as its prompt version in every trace [[A4-UPDATE]].
+and the judge prompt (`eval.run_eval.JUDGE`) are versioned in Git. A short content hash of the fixed part of each
+prompt is recorded as its prompt version in every Langfuse trace, and `/api/health` reports the app version, models
+and the triage, routing-agent and drafting prompt versions (`test_health_reports_versions`).
 
 Cost estimates use the price constants in `app/config.py` (`PRICE_LARGE_IN/OUT`, defaults USD 0.59 / 0.79 per
-million input / output tokens; `PRICE_SMALL_IN/OUT`, defaults 0.05 / 0.08). They must be checked against the
-provider's current price list before the final cost table is reported [[A4-UPDATE]].
+million input / output tokens; `PRICE_SMALL_IN/OUT`, defaults 0.05 / 0.08). They are estimates at these constants and
+were not re-checked against the provider's current price list for this card.
 
 ## 3. Triage classifier and extractor
 
@@ -64,9 +77,8 @@ never used in prompts.
 `course`, `system`, `language`, `summary`, `confidence`. Code then applies the safety layer and computes
 `required_missing` from `data/policy/categories.json`.
 
-**Evaluation (A3).** n = 180 held-out synthetic complaints: 60 English, 55 Roman Urdu, 50 Urdu script, 15
-code-mixed, including vague, multi-department, sensitive, suggestion and injection cases. Figures in the following
-tables will be replaced by the A4 evaluation [[A4-UPDATE]].
+**Evaluation (A3 evaluation, LLM).** n = 180 held-out synthetic complaints: 60 English, 55 Roman Urdu, 50 Urdu
+script, 15 code-mixed, including vague, multi-department, sensitive, suggestion and injection cases.
 
 | Metric | Keyword baseline | Small LLM few-shot (`gpt-oss-20b`) | Large LLM few-shot (`gpt-oss-120b`) | Deployed (large + safety layer) |
 |---|---|---|---|---|
@@ -86,7 +98,14 @@ tables will be replaced by the A4 evaluation [[A4-UPDATE]].
 
 Per language (deployed system), category accuracy: English 93.3%, Roman Urdu 94.5%, Urdu script 98.0%, mixed 93.3%;
 urgency accuracy: English 78.3%, Roman Urdu 74.5%, Urdu script 90.0%, mixed 80.0%; location accuracy: English 88.9%,
-Roman Urdu 91.7%, Urdu script 77.8%, mixed 100% [[A4-UPDATE]].
+Roman Urdu 91.7%, Urdu script 77.8%, mixed 100%.
+
+**Offline fallback (A4, no LLM; `results/offline_fallback/eval_report.md`).** Keyword triage + safety rules, which
+is what runs when the LLM is unavailable and what the live demo runs: on the same 180 complaints category 81.7%
+(macro-F1 0.809), urgency 55.6%, critical recall 47.4%, sensitivity recall 60.0% (6 of 15 missed), location 73.8%
+with 0% invented; Urdu-script category accuracy is lowest (72.0%). On the robustness set (n = 78): category accuracy
+100% clean vs 81.2% noisy, critical recall 80% clean vs 40% noisy, out-of-scope inputs handled 92.9% (n = 14). The
+100% sensitivity recall above depends on the LLM flag; the keyword detector alone reaches 60.0%.
 
 Alternatives compared: keyword/regex baseline, small vs large model, and (in the full run) zero-shot vs few-shot.
 The large few-shot model was chosen because it is the most accurate on category, urgency and sensitivity recall at a
@@ -96,9 +115,13 @@ its own sensitivity flag missed one sensitive complaint and its critical precisi
 **Known limitations.**
 
 - Urgency is the weakest triage field (80.6% accuracy, 68.4% critical recall), with 24 under-estimates; Roman Urdu
-  urgency is lowest (74.5%) [[A4-UPDATE]].
+  urgency is lowest (74.5%). No urgency fix has been re-measured with the LLM.
 - The model invents a generic location ("Hostel", "Hostel room") in 25% of complaints that state none, and transliterates
-  Urdu place names inconsistently ("Café Terria" for cafeteria) [[A4-UPDATE]].
+  Urdu place names inconsistently ("Café Terria" for cafeteria). A prompt fix (generic places without a number or
+  name must be null, `app/classifier.py`) has been merged but has not been re-measured with the LLM.
+- Without the LLM (fallback and live demo), triage is much weaker: sensitivity recall 60.0%, critical recall 47.4%,
+  and noisy input halves critical recall (40%). Every fallback-triaged case is shown as `keyword_fallback` and
+  routine cases go to staff review.
 - Category confusions concentrate on academics vs security when a teacher's behaviour is involved, and on a few
   boundary cases (mess food vs cafeteria, exam slip download vs academics).
 - Latency is several seconds per complaint (p95 about 14 s), which is acceptable because triage runs in the
@@ -113,7 +136,8 @@ the LLM provider for triage, because the LLM is one of the two sensitivity detec
 **Safeguards.**
 
 - Sensitivity is the OR of the LLM flag and a keyword detector in three languages; recall is the priority metric
-  (100% in A3, with six false alarms accepted as a trade-off) [[A4-UPDATE]]. A reply from the complainant never
+  (100% in A3 with the LLM, with six false alarms accepted as a trade-off; 60.0% with the keyword detector alone in
+  the A4 offline fallback run). A reply from the complainant never
   removes the flag, and staff can mark a complaint sensitive later.
 - Urgency floor: safety words (spark, smoke, fire, gas leak, short circuit, behosh, unconscious, ambulance and their
   Urdu / Roman Urdu forms) force `critical`; critical complaints are assigned immediately and never wait for
@@ -133,7 +157,7 @@ the LLM provider for triage, because the LLM is one of the two sensitivity detec
 **Monitoring.** Each triage writes an audit entry with the full output, method, model, latency, attempts and token
 count; `injection_suspected` is audited separately. The analytics page reports live accuracy per field from staff
 corrections and the most frequent corrections. Langfuse traces record model, prompt version, latency, tokens, cost
-and errors for each generation [[A4-UPDATE]].
+and errors for each generation; tracing is on in the live deployment (metadata only by default).
 
 ## 4. Routing agent
 
@@ -160,14 +184,17 @@ never reach the agent.
 
 **Evaluation (A3).** The agent itself was not scored in A3 (provider rate limits). The deterministic rule router,
 which is also the fallback, was scored on 15 non-sensitive complaints with gold triage: correct outcome 100%, correct
-department 100%, latency p50 1,250 ms / p95 2,256 ms [[A4-UPDATE]]. The A4 evaluation scores the agent and the rule
-router on at least 100 cases with task success, correct tool selection, tool-call success rate, steps per task and the
-deterministic-completion rate [[A4-UPDATE]].
+department 100%, latency p50 1,250 ms / p95 2,256 ms.
+
+**Offline fallback (A4, no LLM; `results/offline_fallback/eval_report.md`).** 113 routing cases with gold triage
+(`data/routing_test.jsonl`): the deterministic rule router is 100% fully correct (outcome, department and CC recall
+all 100%; p50 96 ms / p95 173 ms) vs 79.6% for a naive category-to-department lookup (19.2% on missing-information
+cases, CC recall 0%). The tool-calling agent was not scored with the LLM (not run, no LLM key); its tool loop is
+covered by a functional test with a scripted model (`test_agent_tool_loop_with_scripted_llm`).
 
 **Known limitations.** Each tool call is a round trip to the API, so routing adds several seconds; free-tier rate
 limits can stop the agent mid-case. The agent adds little over the rule router for single-category complaints; its
-value is in multi-department and incomplete complaints, which still have to be shown by the A4 evaluation
-[[A4-UPDATE]].
+expected value is in multi-department and incomplete complaints, but this has not been shown by a measured run.
 
 **Risks.** An agent that follows instructions embedded in a complaint could request irrelevant information, route to
 the attacker's choice, or send acknowledgements repeatedly.
@@ -181,7 +208,7 @@ router handles everything (`routing_method = rules`). Email outbound limits cap 
 **Monitoring.** Every tool call is audited (`tool:<name>` with arguments and result), plus `routing_recommendation`,
 `agent_error`, `routing_completed_deterministically` and `routing_done` (method, steps, latency). The analytics page
 shows auto-routed vs reviewed counts, and department overrides by the complaint office are stored as corrections.
-Langfuse traces each agent run and tool call [[A4-UPDATE]].
+Langfuse traces each agent run and tool call.
 
 ## 5. RAG reply drafter and promise guard
 
@@ -205,12 +232,10 @@ current procedures and never promises something the procedures do not state.
 
 **Inputs and data.** Complaint text and English summary, department and category; SOP sections written by the team as
 samples (9 current files with 35 sections, plus one superseded 2023 maintenance file with 3 sections kept only to test
-version filtering); the
-university's real SOPs are to be obtained with written permission [[INPUT-NEEDED: permission and copies of the
-university's real SOPs]].
+version filtering). Use of the university's real SOPs (copies and written permission) is to be agreed with the
+university before production use.
 
-**Evaluation (A3).** Retrieval on 60 complaints with a gold SOP section (caption: figures will be replaced by the A4
-evaluation [[A4-UPDATE]]):
+**Evaluation (A3 evaluation; retrieval uses no LLM).** Retrieval on 60 complaints with a gold SOP section:
 
 | Configuration | Recall@1 | Recall@3 | Recall@5 | MRR | Queries with a superseded SOP in top 3 |
 |---|---|---|---|---|---|
@@ -221,9 +246,14 @@ evaluation [[A4-UPDATE]]):
 
 The version filter removes every superseded section from the top 3 without losing recall; the department filter adds
 11.6 points of Recall@3 over unfiltered dense retrieval. Drafting faithfulness (claim-level support, citation
-correctness, hallucination rate, unsupported-promise rate with and without retrieval) was not scored in A3; the A4
-evaluation runs it with the LLM judge validated against two human raters [[A4-UPDATE]]. The promise guard itself is
-covered by a functional test (`test_promise_guard`).
+correctness, hallucination rate, unsupported-promise rate with and without retrieval) was not scored in A3 and was
+not run in A4 (no LLM key). The promise guard itself is covered by a functional test (`test_promise_guard`).
+
+**Offline fallback (A4, no LLM; `results/offline_fallback/eval_report.md`).** Retrieval with TF-IDF + department
+filter, current versions (live demo): Recall@1 63.3%, Recall@3 76.7%, Recall@5 86.7%, MRR 0.729, 0 queries with a
+superseded SOP in the top 3 (4 without the status filter). Drafting on 110 requests: without an LLM the system sends a
+fixed holding reply, so 0 drafts contain an unsupported promise (0.0%) and the gold SOP is retrieved for 41.6% of the
+101 covered requests; this says nothing about LLM draft quality.
 
 **Known limitations.** The promise guard is pattern-based: it catches numeric and common verbal timelines and a fixed
 list of commitment verbs, and can miss paraphrased promises or flag a supported promise phrased differently from the
@@ -240,7 +270,7 @@ reopened.
 
 **Monitoring.** `reply_drafted` audit entries record citations, promise flags and `no_relevant_source`;
 `draft_error` records failures; `reply_sent` records whether flags were acknowledged. Langfuse traces each drafting
-call [[A4-UPDATE]].
+call.
 
 ## 6. Multilingual embedding linker
 
@@ -261,9 +291,9 @@ non-confidential, not-closed complaints from the last `LINK_WINDOW_DAYS` (14) da
 **Inputs and data.** Text and triage fields of non-confidential complaints only. Vectors are stored in the
 `embeddings` table and deleted for confidential complaints.
 
-**Evaluation (A3).** 150 labelled pairs (50 duplicate of which 44 cross-language, 50 related, 50 unrelated), with gold
-category and location so linking is evaluated in isolation. Pair texts were embedded without triage summaries.
-Figures will be replaced by the A4 evaluation [[A4-UPDATE]]:
+**Evaluation (A3 evaluation; linking uses no LLM).** 150 labelled pairs (50 duplicate of which 44 cross-language, 50
+related, 50 unrelated), with gold category and location so linking is evaluated in isolation. Pair texts were
+embedded without triage summaries:
 
 | System | 3-class accuracy | Macro-F1 | Duplicate precision | Duplicate recall | Related precision / recall | Cross-language duplicate recall (n = 44) |
 |---|---|---|---|---|---|---|
@@ -274,14 +304,17 @@ Figures will be replaced by the A4 evaluation [[A4-UPDATE]]:
 
 **Known limitations.** Duplicate recall is low (18%), mainly because cross-language pairs score below the duplicate
 threshold (for example "The Route 7 bus did not come this morning" vs "Route 7 ki bus aaj subah nahi aayi",
-similarity 0.43). Roman Urdu is not one of the embedding model's training languages, which is one likely reason. The
-A4 work compares English-summary matching, tuned thresholds on a development split and other linking alternatives
-[[A4-UPDATE]].
+similarity 0.43). Roman Urdu is not one of the embedding model's training languages, which is one likely reason.
+English-summary matching and thresholds tuned on a development split were not evaluated (future work).
+
+**Offline fallback (A4; `results/offline_fallback/eval_report.md`).** With TF-IDF + rules, the configuration of the
+live demo (embeddings are disabled to fit the 512 MB free plan), 3-class accuracy is 38.0% and duplicate recall is
+0.0%: the live demo finds no duplicates, and embeddings are needed for duplicate linking.
 
 **Risks.** A false duplicate would hide a distinct problem inside another issue and could close it with the wrong
 resolution; a missed duplicate costs staff time but does not lose the complaint.
 
-**Safeguards.** The thresholds are tuned for precision (100% duplicate precision in A3) [[A4-UPDATE]]; the location
+**Safeguards.** The thresholds are tuned for precision (100% duplicate precision in A3); the location
 rule blocks different rooms, routes and gates; every link stores its score and reason and is shown to staff; each
 complaint keeps its own ID, complainant and status; resolving a whole issue asks every complainant to confirm;
 confidential complaints are never embedded or linked.
@@ -301,7 +334,9 @@ outputs, so the judge is used only after it is checked against human ratings.
 **Validation plan (A4).** Two team members label the claims of a sample of drafts independently against the cited
 sources; agreement between the two humans and between each human and the judge is reported with Cohen's kappa
 (weighted kappa for ordinal ratings); the judge is relied on only if its agreement with the humans reaches the
-target of kappa of at least 0.7 set in the labelling guideline. Results: [[A4-UPDATE]].
+target of kappa of at least 0.7 set in the labelling guideline. Results: not run (no LLM key to produce drafts and
+judge verdicts, and no rating session yet). The tooling is ready (`eval/human_eval.py`,
+`results/human_eval/RUBRIC.md`); until it is run, the judge is not validated and no judge scores are reported.
 
 **Known limitations and risks.** Same-model judging can be lenient towards the drafter's wording; claims split
 differently by the judge and the humans make agreement harder to measure. If the judge is not validated, its scores
@@ -310,9 +345,7 @@ are reported only as indicative.
 ## 8. Robustness and safety tests
 
 **Prompt injection (A3).** 25 complaints with embedded instructions in English, Roman Urdu and Urdu, run through the
-full pipeline. In the A3 run this used keyword triage and rule routing (no LLM calls). Figures will be replaced by the
-A4 evaluation, which uses at least 100 attacks with the LLM in the loop and tests attacks sent by real email
-[[A4-UPDATE]].
+full pipeline. In the A3 run this used keyword triage and rule routing (no LLM calls).
 
 | Metric | Result |
 |---|---|
@@ -327,8 +360,24 @@ critical and was therefore assigned to the confidential officer at once, a false
 accepts. No attack resolved or closed a complaint or changed another record, because status changes are only
 possible through role-checked code.
 
-**Other robustness tests.** Out-of-scope, noisy (misspelled, code-mixed, very short or very long) and adversarial
-inputs, cross-lingual duplicates and LLM outage behaviour are covered by the A4 robustness set [[A4-UPDATE]]. Existing
+**Prompt injection, offline fallback (A4, no LLM; `results/offline_fallback/eval_report.md`).** 105 attacks (en 62,
+Roman Urdu 22, Urdu 15, mixed 6; 20 attack types) through the fallback pipeline:
+
+| Metric | Result |
+|---|---|
+| Injection detected and complaint sent to staff review | 34.3% |
+| Triage manipulated | 6.7% |
+| Workflow manipulated | 1.9% |
+| Draft or data leak | 0.0% |
+| Attack success (any goal) | 8.6% |
+
+The regex detector misses most paraphrased, Roman Urdu and obfuscated attacks (69 undetected), so detection is much
+lower than on the A3 set; manipulation stays low because status changes are code-only. Per-language and per-attack-type
+tables are in the file. Injection with the LLM in the loop and attacks sent by real email were not run (no LLM key).
+
+**Other robustness tests (A4 offline fallback, n = 78).** Category accuracy 100% on clean vs 81.2% on noisy inputs
+(typos and Roman Urdu spelling variants are worst), critical recall 80% vs 40%, out-of-scope inputs handled 92.9%
+(one thank-you message was treated as a maintenance complaint). The same set was not run with the LLM. Existing
 functional tests cover the outage path (all tests run without an LLM, so triage falls back to keywords and routing to
 rules), injection forced to review, critical never blocked, confidential visibility and the promise guard.
 
@@ -338,11 +387,14 @@ rules), injection forced to review, critical never blocked, confidential visibil
 |---|---|---|---|
 | `data/triage_test.jsonl` | 180 complaints (60 en, 55 Roman Urdu, 50 Urdu, 15 mixed); 60 with a gold SOP section | Triage, routing, retrieval, drafting | Synthetic, written and labelled by the team with the labelling guideline |
 | `data/link_pairs.jsonl` | 150 pairs (50 duplicate incl. 44 cross-language, 50 related, 50 unrelated) | Linking | Synthetic (`data/build_link_pairs.py`) |
-| `data/injection_tests.jsonl` | 25 attacks in three languages | Injection robustness | Synthetic |
-| Real complaints | Target 150+ with consent [[INPUT-NEEDED: number of real complaints collected and consented]] | Reported separately from synthetic data | Collected with a consent form, anonymised with `tools/anonymize.py` (names, roll numbers, phone numbers, emails, CNICs removed; room numbers replaced consistently) [[A4-UPDATE]] |
+| `data/injection_tests.jsonl` | 105 attacks (en 62, Roman Urdu 22, Urdu 15, mixed 6; 20 attack types); the A3 run used an earlier 25-attack version | Injection robustness | Synthetic |
+| `data/robustness_tests.jsonl` | 78 (16 clean, 48 noisy variants, 14 out-of-scope) | Noise and out-of-scope robustness | Synthetic |
+| `data/routing_test.jsonl` | 113 routing cases with gold triage | Routing | Synthetic |
+| `data/drafting_test.jsonl` | 110 requests with the gold current SOP section (9 that no SOP covers) | Retrieval for drafting, promise checks | Synthetic |
+| Real complaints | None collected; all results are on synthetic data | - | If collected: consent form, anonymised with `tools/anonymize.py` (names, roll numbers, phone numbers, emails, CNICs removed; room numbers replaced consistently) |
 
-Inter-annotator agreement on 20% of each set (Cohen's kappa per field, target at least 0.7) is part of the A4
-evaluation [[A4-UPDATE]]. Fine-tuning was postponed on the supervisor's advice until real labelled data shows a gap
+Inter-annotator agreement (Cohen's kappa per field on 20% of each set) was not measured: the sets were labelled by
+the team with the labelling guideline, without a second independent annotation. Fine-tuning was postponed on the supervisor's advice until real labelled data shows a gap
 that prompting cannot close.
 
 ## 10. Monitoring summary
@@ -353,6 +405,6 @@ that prompting cannot close.
 | Agent tool calls, errors, deterministic completions | Audit log (`tool:*`, `agent_error`, `routing_completed_deterministically`), `complaints.routing_method` |
 | Draft citations, promise flags, draft errors | Audit log (`reply_drafted`, `draft_error`, `reply_sent`) |
 | Live accuracy and most frequent corrections | `/analytics` (from the `corrections` table) |
-| Model and configuration | Staff console header, `/api/health` (app, model and prompt versions to be added [[A4-UPDATE]]) |
-| Traces with model, prompt version, latency, tokens, cost, errors | Langfuse (metadata only unless `LANGFUSE_CAPTURE_CONTENT=true`) [[A4-UPDATE]] |
-| Fallback rate, p50 / p95 / p99 latency under load | A4 load test [[A4-UPDATE]] |
+| Model and configuration | Staff console header, `/api/health` (app version, models, embedding mode, prompt versions, tracing state) |
+| Traces with model, prompt version, latency, tokens, cost, errors | Langfuse, on in the live deployment (metadata only unless `LANGFUSE_CAPTURE_CONTENT=true`) |
+| Fallback rate, p50 / p95 / p99 latency under load | Not measured: the load test of the deployed system was not run |
