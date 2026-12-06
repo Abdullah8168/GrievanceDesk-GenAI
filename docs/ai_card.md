@@ -47,7 +47,7 @@ spelling normaliser) and the **keyword/regex baseline**, which is the fallback t
 | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Multilingual sentence-embedding model, 384-dimensional vectors, Urdu among its training languages | Local on CPU; baked into the Docker image at build time (Phase 1 branch) | `EMBED_MODEL`, `EMBEDDINGS_ENABLED`; vectors are L2-normalised | Downloaded at image build; a fixed revision is not pinned (future work). The live demo does not load it (`EMBEDDINGS_ENABLED=false`, TF-IDF fallback) |
 | Character n-gram TF-IDF (scikit-learn) | Classical baseline | In process | `char_wb`, n = 3-5 | Code |
 
-Prompt versions: the triage system prompt and seven few-shot examples (`classifier.SYSTEM_PROMPT`, `FEW_SHOT`), the
+Prompt versions: the triage system prompt and eight few-shot examples (seven in the Assignment 3 run) (`classifier.SYSTEM_PROMPT`, `FEW_SHOT`), the
 agent prompt and tool specifications (`agent.AGENT_PROMPT`, `TOOL_SPECS`), the drafting prompt (`rag.DRAFT_PROMPT`)
 and the judge prompt (`eval.run_eval.JUDGE`) are versioned in Git. A short content hash of the fixed part of each
 prompt is recorded as its prompt version in every Langfuse trace, and `/api/health` reports the app version, models
@@ -62,7 +62,7 @@ were not re-checked against the provider's current price list for this card.
 **Purpose.** Turn a free-text complaint in English, Urdu script, Roman Urdu or a mix into a structured record so it
 can be routed, deadlined, linked and searched, and so confidential and critical cases are recognised at once.
 
-**Model and method.** `openai/gpt-oss-120b`, few-shot prompting with seven worked examples covering the three
+**Model and method.** `openai/gpt-oss-120b`, few-shot prompting with eight worked examples (seven in the Assignment 3 run) covering the three
 languages, a vague complaint, a multi-department complaint and a harassment case. The prompt contains the category
 rules and the written urgency guideline from [`docs/labelling_guideline.md`](labelling_guideline.md). The output
 must validate against the Pydantic `Triage` schema (allowed values for category, urgency and language; summary 5-300

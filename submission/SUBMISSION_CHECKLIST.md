@@ -14,7 +14,7 @@
 ## Before uploading
 
 - [ ] All pull requests merged into `main`; CI green on `main`
-- [ ] Deployed product reachable; `/api/health` shows `environment: production` and `tracing: true`
+- [ ] Deployed product reachable; `/api/health` shows `environment: production` and `tracing: "langfuse"`
 - [ ] Full evaluation run with the LLM key (`python -m eval.run_eval`); real results committed
 - [ ] Human evaluation sheets filled by both raters and scored (`python -m eval.human_eval score`)
 - [ ] Load test run against the deployed URL; latency p50/p95 and cost added to the report
