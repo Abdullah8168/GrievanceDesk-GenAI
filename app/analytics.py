@@ -7,7 +7,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
-from . import config, db, lifecycle
+from . import config, db, lifecycle, linking
 from .sla import PKT
 
 UTC = timezone.utc
@@ -75,6 +75,37 @@ def weekly_trends(weeks: int = 8, now: datetime | None = None) -> dict:
     return {"weeks": out, "categories": cats, "total": sum(w["total"] for w in out),
             "max": max([w["total"] for w in out] + [1]),
             "cat_max": max([n for c in cats for n in c["counts"]] + [1])}
+
+
+def location_key(loc: str | None) -> str:
+    """Normalised place key, using the same tokens as duplicate linking: case, punctuation, word order and filler
+    words ("near", "the", "floor", ...) are ignored, so "Room 5, Block A" == "block a room 5"."""
+    return " ".join(sorted(linking.loc_tokens(loc)))
+
+
+def recurring_locations(days: int = 30, min_count: int = 2, now: datetime | None = None) -> list[dict]:
+    """Places with at least `min_count` non-confidential complaints submitted in the `days` days up to `now`.
+    `open` uses the current status; `issues` = distinct linked-duplicate issues among those complaints."""
+    now = now or datetime.now(UTC)
+    rows = db.query("SELECT id, created_at, location, category, status, issue_id FROM complaints "
+                    "WHERE sensitive = 0 AND location IS NOT NULL AND created_at >= ? AND created_at <= ?",
+                    (_iso(now - timedelta(days=days)), _iso(now)))
+    groups = defaultdict(list)
+    for r in rows:
+        if k := location_key(r["location"]):
+            groups[k].append(r)
+    out = []
+    for k, rs in groups.items():
+        if len(rs) < min_count:
+            continue
+        names = Counter(r["location"].strip().title() for r in rs)
+        out.append({"key": k, "location": names.most_common(1)[0][0], "count": len(rs),
+                    "open": sum(r["status"] in lifecycle.OPEN_STATES for r in rs),
+                    "categories": Counter(r["category"] or "pending" for r in rs).most_common(),
+                    "first_seen": min(r["created_at"] for r in rs), "last_seen": max(r["created_at"] for r in rs),
+                    "issues": len({r["issue_id"] for r in rs if r["issue_id"]}),
+                    "linked": sum(1 for r in rs if r["issue_id"]), "ids": sorted(r["id"] for r in rs)})
+    return sorted(out, key=lambda x: (-x["count"], -x["open"], x["location"]))
 
 
 def summary() -> dict:
