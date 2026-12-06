@@ -117,7 +117,7 @@ state changes, deadlines and what is sent.
 | F11 | Staff console | Login and roles, queues, search and filter, assign, transitions, corrections, analytics | Done | `app/main.py`, `app/analytics.py`, `app/templates/` |
 | F12 | Tracking portal | Private link: status, department, deadline, history, add information, confirm / reopen | Done | `app/templates/track.html` |
 | F13 | Email safety | Auto-reply and no-reply detection, loop guard, inbound and outbound rate limits, per-thread cap | Done (real-inbox test pending [[A4-UPDATE]]) | `app/emailer.py` |
-| F14 | Deployment and operations | Docker image, one-command compose, CI/CD to Hugging Face Spaces, production secret check, demo seeding, structured logging, AI tracing | Phase 1 branch (tracing in progress [[A4-UPDATE]]) | `Dockerfile`, `.github/workflows/`, `deploy/huggingface/`, `app/demo.py` |
+| F14 | Deployment and operations | Docker image, one-command compose, CI/CD to Render, production secret check, demo seeding, structured logging, AI tracing (Langfuse) | Done | `Dockerfile`, `render.yaml`, `.github/workflows/`, `app/observability.py`, `app/demo.py` |
 | F15 | Evaluation | Stage-wise evaluation of each AI component against baselines, per language, error analysis, dashboard | A3 done; A4 suite in progress [[A4-UPDATE]] | `eval/run_eval.py`, `results/` |
 
 ### 5.2 Extended features
@@ -204,15 +204,15 @@ configuration (`results/eval_report.md`) and will be replaced by the A4 evaluati
 |---|---|---|
 | Latency | Submitting a complaint returns the tracking page in under 1 second; triage and routing finish in the background | Processing runs in a background thread; the tracking page refreshes every 3 s while the complaint is `SUBMITTED` or `TRIAGED`. A3 triage latency p50 7.1 s, p95 14.3 s; end-to-end p50 / p95 / p99 measured by the A4 load test [[A4-UPDATE]] |
 | Cost | LLM cost under USD 0.01 per complaint | A3 triage: USD 0.454 per 1,000 complaints at the configured prices; agent and drafting costs measured in A4 [[A4-UPDATE]] |
-| Availability | Public link available for the evaluation period; the product keeps working when a dependency fails | Docker `HEALTHCHECK`; LLM failure: keyword triage + rule routing + template draft; embedding model missing: TF-IDF; email off: simulation mode. Space hardware tier [[INPUT-NEEDED: Hugging Face Space hardware tier]] |
-| Privacy | Confidential complaints visible only to the officer and admin; no personal data in traces; real complaints only with consent and anonymised | Role-based visibility; analytics and linking exclude sensitive complaints; Langfuse metadata-only by default [[A4-UPDATE]]; `tools/anonymize.py`. Retention period [[INPUT-NEEDED: data retention period agreed with the university]] |
-| Security | No secrets in the repository; strong session secret in production; hashed passwords; signed sessions | `.env` git-ignored, `.env.example` empty; GitHub and Space secrets; production `SECRET_KEY` check; PBKDF2; HMAC cookie |
+| Availability | Public link available for the evaluation period; the product keeps working when a dependency fails | Docker `HEALTHCHECK`; LLM failure: keyword triage + rule routing + template draft; embedding model missing: TF-IDF; email off: simulation mode. Hosted on Render's free plan (512 MB), so the TF-IDF fallback replaces the embedding model; the free service sleeps when idle |
+| Privacy | Confidential complaints visible only to the officer and admin; no personal data in traces; real complaints only with consent and anonymised | Role-based visibility; analytics and linking exclude sensitive complaints; Langfuse metadata-only by default; `tools/anonymize.py`. Retention period [[INPUT-NEEDED: data retention period agreed with the university]] |
+| Security | No secrets in the repository; strong session secret in production; hashed passwords; signed sessions | `.env` git-ignored, `.env.example` empty; GitHub and Render secrets; production `SECRET_KEY` check; PBKDF2; HMAC cookie |
 | Reliability | Model output never corrupts data; every state change is audited | Pydantic validation, role-checked transitions, append-only audit log |
 | Multilingual input | English, Urdu script, Roman Urdu and mixed text accepted and displayed correctly | `dir="auto"` text areas and messages; Urdu-capable font stack; per-language evaluation |
 | Usability | A complaint can be submitted from a phone in under a minute; staff assign from the review queue in one form | Responsive layout; usability test (`submission/usability_test.md`) [[A4-UPDATE]] |
 | Maintainability | Policy changes without code changes; every change tested in CI | Policy JSON and SOP Markdown files; GitHub Actions |
-| Observability | Model and tool calls logged with model and prompt versions, latency, cost and errors | Audit log; structured logging; Langfuse [[A4-UPDATE]] |
-| Portability | Runs locally (Windows venv), with Docker Compose, and on Hugging Face Spaces; any OpenAI-compatible LLM | `docs/user_guide.md` runbook |
+| Observability | Model and tool calls logged with model and prompt versions, latency, cost and errors | Audit log; structured logging; Langfuse traces with model and prompt version, latency, cost and errors |
+| Portability | Runs locally (Windows venv), with Docker Compose, and on Render (or any Docker host); any OpenAI-compatible LLM | `docs/user_guide.md` runbook |
 
 ## 8. Out of scope and future work
 

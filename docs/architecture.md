@@ -4,9 +4,9 @@ GrievanceDesk is a multilingual (English, Urdu, Roman Urdu) complaint triage, ro
 universities. This document describes the system architecture, the components and their responsibilities, the data
 model, which parts use AI and which use deterministic code, the deployment view and the security model.
 
-**Scope of this document.** It describes the code on `main` together with the Phase 1 engineering branch
-`feat/deployment-observability-ci` (hardened container, structured logging, demo seeding, CI and deployment to
-Hugging Face Spaces), which is pending merge. Items still being built are marked [[A4-UPDATE]].
+**Scope of this document.** It describes the code on `main`, including the hardened container, structured logging,
+demo seeding, Langfuse tracing, CI and the deployment to Render. Figures that depend on the final evaluation run are
+marked [[A4-UPDATE]].
 
 | Related document | Content |
 |---|---|
@@ -44,7 +44,7 @@ flowchart LR
 
     llm["LLM API (OpenAI-compatible)<br/>default: Groq, openai/gpt-oss-120b"]
     gmail["Gmail SMTP / IMAP<br/>(optional, EMAIL_ENABLED)"]
-    trace["Langfuse Cloud<br/>(optional traces) [[A4-UPDATE]]"]
+    trace["Langfuse Cloud<br/>(optional traces)"]
 
     student -->|"web form, tracking link"| web
     staff -->|"staff console (session cookie)"| web
@@ -125,8 +125,8 @@ flowchart TB
 | `app/auth.py` | PBKDF2 password hashing, HMAC-signed session cookie, roles and row-level visibility rules | Deterministic |
 | `app/analytics.py` | Volumes by department, category, status and language; overdue and escalated counts; average resolution time per department; recurring issues; staff-correction report (confidential complaints excluded) | Deterministic |
 | `app/db.py` | SQLite schema and access helpers, JSON-encoded list fields, audit and message logging, rate-limit log | Deterministic |
-| `app/demo.py` (Phase 1 branch) | Seeds nine sample complaints into an empty database at start-up when `DEMO_SEED=true` | Deterministic |
-| `app/observability.py` (in progress) | Langfuse tracing of LLM generations and agent tool calls (model, prompt version, latency, tokens, cost, errors); complaint text and model outputs are sent only when `LANGFUSE_CAPTURE_CONTENT=true` [[A4-UPDATE]] | Deterministic |
+| `app/demo.py` | Seeds nine sample complaints into an empty database at start-up when `DEMO_SEED=true` | Deterministic |
+| `app/observability.py` | Langfuse tracing of LLM generations and agent tool calls (model, prompt version, latency, tokens, cost, errors) under one `complaint.process` trace; prompt versions are content hashes also shown on `/api/health`; complaint text and model outputs are sent only when `LANGFUSE_CAPTURE_CONTENT=true`; a no-op without keys | Deterministic |
 | `eval/run_eval.py` | Stage-wise offline evaluation of every AI component against baselines; LLM predictions cached in `results/cache/` | Evaluation (uses an LLM judge for drafting) |
 
 Policy is data, not code: `data/policy/categories.json` (taxonomy, required fields, auto-route eligibility),
@@ -377,26 +377,26 @@ flowchart LR
     end
     gh --> ci
     ci -->|"success on main"| deploy
-    deploy -->|"HF_TOKEN secret,<br/>HF_SPACE_ID variable,<br/>upload_space.py"| space
-    subgraph space["Hugging Face Space (Docker SDK, app_port 8000)"]
-        image["Image: python:3.12-slim, CPU torch,<br/>embedding model baked in,<br/>non-root uid 1000, HEALTHCHECK /api/health"]
-        secrets["Space secrets: LLM_API_KEY, SECRET_KEY,<br/>APP_ENV=production, DEMO_PASSWORD,<br/>DEMO_SEED=true, LANGFUSE_*"]
+    deploy -->|"RENDER_DEPLOY_HOOK_URL secret"| space
+    subgraph space["Render web service (Docker, free plan, render.yaml)"]
+        image["Image: python:3.12-slim, CPU torch,<br/>TF-IDF fallback (no embedding model),<br/>non-root uid 1000, HEALTHCHECK /api/health"]
+        secrets["Render environment: LLM_API_KEY, SECRET_KEY,<br/>APP_ENV=production, DEMO_PASSWORD,<br/>DEMO_SEED=true, LANGFUSE_*"]
         sqlite[("SQLite + uploads in /app/var<br/>(reset on restart, reseeded)")]
     end
-    image --> groq["Groq API"]
-    image -.-> lf["Langfuse Cloud [[A4-UPDATE]]"]
-    users(["Students and staff"]) -->|"HTTPS, public URL [[A4-UPDATE]]"| space
+    image --> llmapi["LLM API (OpenAI-compatible)"]
+    image -.-> lf["Langfuse Cloud"]
+    users(["Students and staff"]) -->|"HTTPS, public URL"| space
 ```
 
 | Element | Details |
 |---|---|
-| Container image | `Dockerfile` (Phase 1 branch): `python:3.12-slim`, CPU-only PyTorch, `requirements.txt`, the embedding model downloaded at build time into `HF_HOME=/app/.cache/huggingface`, runtime data in `/app/var` (`DB_PATH=/app/var/grievancedesk.db`, `UPLOAD_DIR=/app/var/uploads`), non-root user `appuser` (uid 1000, as Hugging Face Spaces require), `HEALTHCHECK` on `/api/health`, `uvicorn app.main:app` on `${PORT}` (8000) |
+| Container image | `Dockerfile`: `python:3.12-slim`, CPU-only PyTorch, `requirements.txt`, the embedding model downloaded at build time into `HF_HOME=/app/.cache/huggingface` (skipped when the build argument `EMBEDDINGS_ENABLED=false`), runtime data in `/app/var` (`DB_PATH=/app/var/grievancedesk.db`, `UPLOAD_DIR=/app/var/uploads`), non-root user `appuser` (uid 1000), `HEALTHCHECK` on `/api/health`, `uvicorn app.main:app` on `${PORT}` (8000) |
 | Local / single-host | `docker compose up --build` starts the whole system with one command; `.env` provides configuration; the named volume `appdata` keeps `/app/var` across restarts |
 | CI (`.github/workflows/ci.yml`) | On every push to `main`, every pull request and on demand: Python 3.12, offline environment (`LLM_API_KEY` empty, `EMBEDDINGS_ENABLED=false`, `EMAIL_ENABLED=false`), `python -m pytest -q`, `python -m eval.run_eval --no-llm --quick --skip-tests`, then a Docker image build (not pushed) |
-| CD (`.github/workflows/deploy.yml`) | Triggered by a successful CI run for a push to `main`, or manually. Skips with a notice if the `HF_TOKEN` secret or `HF_SPACE_ID` variable is missing. Copies `deploy/huggingface/README.md` (Space front matter: `sdk: docker`, `app_port: 8000`) over `README.md` and uploads the repository with `deploy/huggingface/upload_space.py`, which excludes `.git`, `.github`, `tests`, `deploy`, `.env*`, databases, uploads, the evaluation cache and PDFs |
-| Hosted runtime | Hugging Face Space, Docker SDK. Runtime secrets are set in the Space settings, never in the repository or the workflow. The Space's disk is not persistent: the SQLite database starts empty after a restart and `DEMO_SEED=true` reseeds nine sample complaints. Public URL: [[A4-UPDATE]] |
-| LLM provider | Groq's OpenAI-compatible endpoint (`LLM_BASE_URL`); any OpenAI-compatible endpoint (Gemini, OpenAI, local Ollama) works by changing three variables |
-| Observability | Structured logging (`LOG_LEVEL`, Phase 1 branch). Langfuse tracing of LLM generations and agent tool calls with model, prompt version (content hash of the fixed prompt), latency, tokens, cost and errors; prompt text and complaint content are not sent unless `LANGFUSE_CAPTURE_CONTENT=true`. `/api/health` to expose app, model and prompt versions [[A4-UPDATE]] |
+| CD (`.github/workflows/deploy.yml`) | Triggered by a successful CI run for a push to `main`, or manually. The `render` job calls the Render deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`) with the commit SHA and skips with a notice when the secret is missing. An optional job uploads the repository to a Hugging Face Space (`HF_TOKEN` secret, `HF_SPACE_ID` variable) with `deploy/huggingface/upload_space.py`; Docker Spaces need a paid plan, so the demo does not use it |
+| Hosted runtime | Render web service from `render.yaml` (Docker, free plan, 512 MB, health check `/api/health`, `autoDeploy: false`). Runtime secrets and the LLM and Langfuse settings are entered in the Render dashboard, never in the repository or the workflow. 512 MB cannot hold the multilingual embedding model, so the service sets `EMBEDDINGS_ENABLED=false` and uses the TF-IDF fallback. The disk is not persistent: the SQLite database starts empty after a restart and `DEMO_SEED=true` reseeds nine sample complaints. The free service sleeps when idle. Public URL: see the README |
+| LLM provider | Any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`): Groq is the code default and was used for the Assignment 3 evaluation; the hosted demo uses Cerebras with `gpt-oss-120b` |
+| Observability | Structured logging (`LOG_LEVEL`). Langfuse tracing of LLM generations and agent tool calls with model, prompt version (content hash of the fixed prompt), latency, tokens, cost and errors; prompt text and complaint content are not sent unless `LANGFUSE_CAPTURE_CONTENT=true`. `/api/health` shows the app version, models, embedding model, prompt versions and whether tracing is on |
 | Email | Off by default (`EMAIL_ENABLED=false`): outgoing mail is recorded in the conversation as "simulated" so every workflow can be demonstrated. Real Gmail delivery needs `EMAIL_USER` and an App Password in `EMAIL_PASS` |
 
 Future storage: PostgreSQL with pgvector to replace SQLite and the JSON-encoded vectors, which would also allow
@@ -425,7 +425,7 @@ from its issue and deletes its links, and (when it is under review or open) reas
 
 **Authentication and sessions.** Passwords are hashed with PBKDF2-HMAC-SHA256 (120,000 iterations, 16-byte random
 salt). The session cookie `gd_session` carries `username|expiry` signed with HMAC-SHA256 using `SECRET_KEY`; it is
-`HttpOnly`, `SameSite=Lax` and valid for 12 hours. On the Phase 1 branch, `APP_ENV=production` refuses to start
+`HttpOnly`, `SameSite=Lax` and valid for 12 hours. `APP_ENV=production` refuses to start
 unless `SECRET_KEY` is at least 32 characters and not a placeholder, and `DEMO_PASSWORD` replaces the local
 `<username>123` demo passwords.
 
@@ -441,8 +441,8 @@ system never mails its own inbox.
 
 **Secrets.** Configuration comes from environment variables (`.env` locally, which is git-ignored and excluded from
 the Docker build context by `.dockerignore`). The repository contains only `.env.example` with empty values. CI runs
-without any key. The deploy token is a GitHub Actions secret (`HF_TOKEN`); runtime secrets (`LLM_API_KEY`,
-`SECRET_KEY`, `DEMO_PASSWORD`, `LANGFUSE_*`, `EMAIL_PASS`) are Space secrets. Langfuse receives metadata only unless
+without any key. The deploy hook is a GitHub Actions secret (`RENDER_DEPLOY_HOOK_URL`); runtime secrets (`LLM_API_KEY`,
+`SECRET_KEY`, `DEMO_PASSWORD`, `LANGFUSE_*`, `EMAIL_PASS`) are set in the Render dashboard. Langfuse receives metadata only unless
 content capture is explicitly enabled for synthetic data.
 
 **Known gaps** (accepted for the course deployment, listed for transparency):

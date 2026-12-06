@@ -294,8 +294,8 @@ by rules because the LLM failed) [[A4-UPDATE]].
 model at the price constants configured in `app/config.py` (USD 0.59 / 0.79 per million input / output tokens); the
 small model costs USD 0.321 per 1,000. The prices must be checked against the provider's current list, and the
 routing agent and drafting costs are added by the A4 run [[A4-UPDATE]]. Embeddings, retrieval and all deterministic
-code run locally at no per-request cost. Hosting on Hugging Face Spaces [[INPUT-NEEDED: Space hardware tier and its
-monthly cost]].
+code run locally at no per-request cost. The demo is hosted on Render's free plan (512 MB, no monthly cost, sleeps when
+idle); a paid instance for a real deployment is part of the estimated monthly cost per university in the pitch.
 
 ## 9. Reproducing the results
 

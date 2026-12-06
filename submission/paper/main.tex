@@ -153,9 +153,8 @@ complainant can reopen it.
 SQLite. Categories, required fields, SLAs, holidays, departments and standard operating procedures (SOPs) are data
 files that the university edits without code changes. A Docker image with the embedding model built in runs as a
 non-root user; a GitHub Actions pipeline runs the functional tests, an offline evaluation and an image build on every
-change and deploys \texttt{main} to a Hugging Face Space after the tests pass. LLM calls and agent tool calls are
-traced with model, prompt version, latency, tokens, cost and errors, without complaint text by default
-\pending{(Langfuse tracing in progress)}.
+change and deploys \texttt{main} to a public Render service after the tests pass. LLM calls and agent tool calls are
+traced in Langfuse with model, prompt version, latency, tokens, cost and errors, without complaint text by default.
 
 \section{AI Components and Their Justification}
 
