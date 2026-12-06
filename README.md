@@ -3,9 +3,12 @@
 AI-powered complaint triage, routing and tracking for universities, in English, Urdu and Roman Urdu.
 AI-4009 Generative AI, Pure Product track. Abdullah Tahir (21i-0708), Abdullah Shoaib (21i-0645).
 
-**Status:** Assignment 4 in progress. Deployment, CI/CD and AI tracing are in place; extended evaluation,
-analytics trends and product documentation are being added.
-**Live demo:** Render (link added once the service is created, see [Deployment](#deployment)).
+**Status:** Assignment 4 complete: deployed with CI/CD and AI tracing, analytics trends and weekly report,
+extended evaluation sets, product documentation, demo paper and investor pitch. The full LLM evaluation of the
+extended sets needs an LLM API key and is not yet run (see `submission/product_evaluation_report.md`).
+**Live demo:** https://grievancedesk.onrender.com (staff console at `/login`, API docs at `/docs`, health at `/api/health`). It runs on Render's
+free plan: the first request after a quiet period takes about a minute, the data is reset to the sample complaints
+on every restart, and without an LLM key it uses keyword triage and rule routing (see [Deployment](#deployment)).
 
 ## What is implemented (Assignment 3, about 65% of the product)
 
