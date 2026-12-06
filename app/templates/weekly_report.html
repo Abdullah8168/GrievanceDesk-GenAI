@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Weekly report {{ r.week }} - GrievanceDesk{% endblock %}
+{% block content %}
+<style>
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tscroll table { min-width:560px; }
+  .tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .tools form { display:flex; gap:8px; align-items:center; }
+  .tools input { width:auto; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  tr.total td { font-weight:600; }
+  @media print {
+    header, .noprint { display:none !important; }
+    body { background:#fff; font-size:12px; }
+    main { margin:0; max-width:none; padding:0; }
+    .card, .stat { break-inside:avoid; border-color:#bbb; }
+    .two { grid-template-columns:1fr 1fr; }
+    .tscroll { overflow:visible; } .tscroll table { min-width:0; }
+    a { color:inherit; text-decoration:none; }
+  }
+</style>
+{% set res = r.resolution %}{% set o = res.overall %}
+<div class="tools noprint">
+  <a href="/analytics">&larr; Analytics</a>
+  <a href="/analytics/weekly-report?week={{ r.prev_week }}">&lsaquo; {{ r.prev_week }}</a>
+  {% if r.next_week %}<a href="/analytics/weekly-report?week={{ r.next_week }}">{{ r.next_week }} &rsaquo;</a>{% endif %}
+  <form method="get" action="/analytics/weekly-report">
+    <input type="week" name="week" value="{{ r.week }}" aria-label="ISO week (YYYY-Www)" placeholder="2026-W48">
+    <button type="submit" class="secondary">Show</button>
+  </form>
+  <button type="button" onclick="window.print()">Print</button>
+  <a href="/analytics/weekly-report?week={{ r.week }}&amp;format=md">Markdown (for email)</a>
+</div>
+
+<h1>Weekly report · {{ r.week }}</h1>
+<p class="muted">{{ r.start }} to {{ r.end }} (Monday–Sunday, Pakistan time){% if r.partial %} · <b>week still running</b>{% endif %}.
+  Confidential complaints are excluded. Generated {{ r.generated_at[:16].replace('T', ' ') }} UTC.</p>
+
+<div class="grid" style="margin-bottom:16px">
+  <div class="stat"><div class="n">{{ r.total }}</div><div class="l">Complaints submitted</div></div>
+  <div class="stat"><div class="n">{{ ('+' if r.change > 0 else '') ~ r.change }}</div><div class="l">vs previous week ({{ r.prev_total }})</div></div>
+  <div class="stat"><div class="n">{{ r.open }}</div><div class="l">Still open from this week</div></div>
+  <div class="stat"><div class="n">{{ o.resolved }}</div><div class="l">Resolved this week</div></div>
+  <div class="stat"><div class="n">{{ o.sla_pct ~ '%' if o.sla_pct is not none else '—' }}</div><div class="l">Resolved within SLA</div></div>
+  <div class="stat"><div class="n">{{ r.new_recurring|length }}</div><div class="l">New recurring locations</div></div>
+</div>
+
+<div class="two">
+  <div class="card">
+    <h2>By category</h2>
+    {% set mx = (r.by_category|map(attribute=1)|max) if r.by_category else 1 %}
+    <table>{% for k, n in r.by_category %}<tr><td>{{ k }}</td><td class="num">{{ n }}</td><td style="width:45%"><div class="bar" style="width:{{ 100 * n / mx }}%"></div></td></tr>
+    {% else %}<tr><td class="muted">No complaints were submitted this week.</td></tr>{% endfor %}</table>
+  </div>
+  <div class="card">
+    <h2>By urgency</h2>
+    <table>{% for u, n in r.by_urgency %}<tr><td><span class="pill u-{{ u }}">{{ u }}</span></td><td class="num">{{ n }}</td></tr>
+    {% else %}<tr><td class="muted">No complaints.</td></tr>{% endfor %}</table>
+    <h2 style="margin-top:14px">By department</h2>
+    <table>{% for name, n in r.by_department %}<tr><td>{{ name }}</td><td class="num">{{ n }}</td></tr>
+    {% else %}<tr><td class="muted">No complaints.</td></tr>{% endfor %}</table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>New recurring locations</h2>
+  <p class="muted">Places that reached 2 or more complaints within {{ r.recurring_days }} days because of a complaint submitted this week (place names are compared ignoring case, punctuation and word order).</p>
+  {% if r.new_recurring %}
+  <div class="tscroll"><table>
+    <tr><th>Location</th><th class="num">Complaints ({{ r.recurring_days }} d)</th><th class="num">Open now</th><th>Categories</th><th class="num">Linked issues</th><th>Last report (UTC)</th></tr>
+    {% for x in r.new_recurring %}<tr><td>{{ x.location }}</td><td class="num">{{ x.count }}</td><td class="num">{{ x.open }}</td>
+      <td>{% for c, n in x.categories %}{{ c }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="num">{{ x.issues }}</td><td>{{ x.last_seen[:16].replace('T', ' ') }}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No location became recurring this week.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Resolution time by department (resolved this week)</h2>
+  {% if res.departments %}
+  <div class="tscroll"><table>
+    <tr><th>Department</th><th class="num">Resolved</th><th class="num">Median h</th><th class="num">90th pct h</th><th class="num">Median h from assignment</th><th class="num">Within SLA</th><th class="num">Open overdue now</th></tr>
+    {% for d in res.departments %}<tr><td>{{ d.name }}</td><td class="num">{{ d.resolved }}</td>
+      <td class="num">{{ d.median_h if d.median_h is not none else '—' }}</td><td class="num">{{ d.p90_h if d.p90_h is not none else '—' }}</td>
+      <td class="num">{{ d.median_from_assign_h if d.median_from_assign_h is not none else '—' }}</td>
+      <td class="num">{{ d.sla_pct ~ '%' if d.sla_pct is not none else '—' }}</td><td class="num">{{ d.overdue }}</td></tr>{% endfor %}
+    <tr class="total"><td>All departments</td><td class="num">{{ o.resolved }}</td>
+      <td class="num">{{ o.median_h if o.median_h is not none else '—' }}</td><td class="num">{{ o.p90_h if o.p90_h is not none else '—' }}</td>
+      <td class="num">{{ o.median_from_assign_h if o.median_from_assign_h is not none else '—' }}</td>
+      <td class="num">{{ o.sla_pct ~ '%' if o.sla_pct is not none else '—' }}</td><td class="num">{{ o.overdue }}</td></tr>
+  </table></div>
+  {% else %}<p class="muted">No complaints were resolved this week and none are overdue.</p>{% endif %}
+  <p class="muted">{{ res.definition }}</p>
+</div>
+
+<div class="card">
+  <h2>Staff corrections of AI output ({{ r.corrections.total }})</h2>
+  {% if r.corrections.total %}
+  <div class="row" style="margin-bottom:10px">{% for f, n in r.corrections.per_field %}<div class="stat"><div class="n">{{ n }}</div><div class="l">{{ f }}</div></div>{% endfor %}</div>
+  <div class="tscroll"><table><tr><th>Field</th><th>AI said</th><th>Staff changed to</th><th class="num">Times</th></tr>
+  {% for (f, ai, new), n in r.corrections.pairs %}<tr><td>{{ f }}</td><td>{{ ai }}</td><td>{{ new }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="muted">No corrections of AI output were recorded this week.</p>{% endif %}
+</div>
+{% endblock %}
