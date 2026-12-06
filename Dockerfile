@@ -24,7 +24,7 @@ RUN if [ "$EMBEDDINGS_ENABLED" = "true" ]; then \
     fi
 
 COPY --chown=appuser:appuser . .
-RUN mkdir -p /app/var/uploads && chown -R appuser:appuser /app/var /app/.cache
+RUN mkdir -p /app/var/uploads /app/.cache && chown -R appuser:appuser /app/var /app/.cache
 
 USER appuser
 EXPOSE 8000
