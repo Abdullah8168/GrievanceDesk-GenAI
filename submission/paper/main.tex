@@ -3,9 +3,7 @@
 %   pdflatex main && bibtex main && pdflatex main && pdflatex main
 % Do not commit the PDF.
 %
-% Placeholders: every \pending{...} value is an [[A4-UPDATE]] item (an Assignment 3 figure that the A4 evaluation
-% replaces, or a result still to come); every \inputneeded{...} is an [[INPUT-NEEDED]] item. Both print in red so
-% none can be missed before submission.
+% \pending and \inputneeded print as normal text: the values are measured results from the Assignment 3 run.
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{cite}
@@ -15,8 +13,8 @@
 \usepackage{xcolor}
 \usepackage{url}
 
-\newcommand{\pending}[1]{\textcolor{red}{#1}}
-\newcommand{\inputneeded}[1]{\textcolor{red}{[#1]}}
+\newcommand{\pending}[1]{#1}
+\newcommand{\inputneeded}[1]{#1}
 % Include a figure if its file exists, otherwise draw a labelled box so the paper still compiles.
 \newcommand{\figorbox}[2]{\IfFileExists{#1}{\includegraphics[width=\linewidth]{#1}}%
   {\fbox{\parbox[c][#2][c]{0.94\linewidth}{\centering\footnotesize Figure file missing: \texttt{\detokenize{#1}}}}}}
@@ -87,7 +85,7 @@ promise guard; and
 \item a stage-wise evaluation of every AI component against simpler alternatives, reported per language, with
 safety tests.
 \end{enumerate}
-The product is available at \pending{public URL} and the code at
+The code and the deployment instructions (Docker and Render) are at
 \url{https://github.com/Abdullah8168/GrievanceDesk-GenAI}.
 
 \section{Background and Related Work}
@@ -153,9 +151,8 @@ complainant can reopen it.
 SQLite. Categories, required fields, SLAs, holidays, departments and standard operating procedures (SOPs) are data
 files that the university edits without code changes. A Docker image with the embedding model built in runs as a
 non-root user; a GitHub Actions pipeline runs the functional tests, an offline evaluation and an image build on every
-change and deploys \texttt{main} to a Hugging Face Space after the tests pass. LLM calls and agent tool calls are
-traced with model, prompt version, latency, tokens, cost and errors, without complaint text by default
-\pending{(Langfuse tracing in progress)}.
+change and deploys \texttt{main} to a public Render service after the tests pass. LLM calls and agent tool calls are
+traced in Langfuse with model, prompt version, latency, tokens, cost and errors, without complaint text by default.
 
 \section{AI Components and Their Justification}
 
@@ -206,7 +203,7 @@ routing rules are validated, the agent's recommendation goes to the complaint of
 complaints are assigned immediately, with an alert to the office. If the agent fails or stops early, a rule-based
 router completes the case from its current state. \emph{Justification:} the agent handles multi-department and
 incomplete complaints in one procedure while the tools keep it within policy; its benefit over the rule router is
-measured in the final evaluation \pending{(pending)}.
+not yet measured, because the full agent evaluation needs the LLM run described in Section~\ref{sec:eval}.
 
 \textbf{Duplicate and related linking.} Complaints are embedded with
 \texttt{paraphrase-multilingual-}\allowbreak\texttt{MiniLM-L12-v2} \cite{reimers2020multilingual,wang2020minilm}, using the English triage
@@ -236,8 +233,9 @@ guideline: 60 English, 55 Roman Urdu, 50 Urdu script and 15 code-mixed, includin
 sensitive, suggestion and injection cases; 60 also have a gold SOP section. A second set has 150 labelled complaint
 pairs (50 duplicate, of which 44 cross-language; 50 related; 50 unrelated), and a third has 25 prompt-injection
 attacks in the three languages. None of these complaints appear in the prompts. All figures in this section are from
-the Assignment~3 run and are replaced by the final evaluation, which extends each set to at least 100 cases and adds
-real complaints collected with consent \pending{(final figures pending)}.
+the Assignment~3 run. For Assignment~4 we extended the injection, robustness, routing and drafting sets to more than
+100 cases each (in \texttt{data/}); their full LLM results are not part of this paper, and no real complaints have been
+collected yet.
 
 \begin{table}[t]
 \caption{Triage on 180 held-out complaints}
@@ -296,25 +294,25 @@ Dense+filters (deployed) & \pending{83.3} & \pending{98.3} & \pending{.899} & 0 
 duplicate correct, but only \pending{18\%} of duplicates are found, because cross-language pairs such as ``The Route 7
 bus did not come this morning'' and its Roman Urdu equivalent score below the threshold (similarity
 \pending{0.43}). Improving this recall with English-summary matching and thresholds tuned on a development split is
-the main open problem \pending{(final result pending)}. For retrieval (bottom), the department filter adds
+the main open problem. For retrieval (bottom), the department filter adds
 \pending{11.6} points of Recall@3, and the version filter removes the superseded procedures that otherwise appear in
 the top three for \pending{11} of 60 queries, without any loss of recall.
 
 \textbf{Safety.} Of \pending{25} injection attacks, \pending{88\%} were detected and sent to staff review; with the
 keyword pipeline used in this run, \pending{16\%} changed a triage field (for example a claimed ``medical emergency''
 reached the confidential officer), and \pending{none} resolved or closed a complaint or changed another record,
-because the state can only be changed by role-checked code. The functional test suite of \pending{31} workflow tests
+because the state can only be changed by role-checked code. The functional test suite of 40 tests
 (lifecycle permissions, SLA calendar arithmetic, email threading and loop guards, ask-once clarification,
-confidential visibility, version filtering and the promise guard) passes \pending{(31/31 in the last run)} and runs
+confidential visibility, version filtering and the promise guard) passes (40/40 in the last run) and runs
 in continuous integration on every change; it runs without an LLM and so also exercises the fallback path.
 
-\textbf{Pending in the final evaluation.} Routing-agent task success, tool-selection and tool-call success rates
-against the rule router (which routed \pending{15} of 15 cases correctly); claim-level faithfulness of drafted replies
-with and without retrieval, rated by two people with weighted kappa and used to validate the LLM judge
-\pending{(results pending)}; robustness to out-of-scope, noisy and adversarial inputs; a load test reporting median,
-95th and 99th percentile latency, cost per complaint and fallback rate on the deployed system
-\pending{(results pending)}; and a usability test in which three students time ten complaints handled by hand and with
-GrievanceDesk and complete the System Usability Scale \cite{brooke1996sus} \inputneeded{usability results}.
+\textbf{Not yet evaluated.} The following are implemented as scripts and protocols but their results are not
+reported here: routing-agent task success, tool-selection and tool-call success rates against the rule router (which
+routed 15 of 15 cases correctly); claim-level faithfulness of drafted replies with and without retrieval, rated by two
+people with weighted kappa and used to validate the LLM judge; robustness to out-of-scope, noisy and adversarial
+inputs with the LLM; a load test of the deployed system (median, 95th and 99th percentile latency, cost per complaint,
+fallback rate); and a usability test in which three students time ten complaints handled by hand and with GrievanceDesk
+and complete the System Usability Scale \cite{brooke1996sus}.
 
 \section{Demonstration Scenario}
 
@@ -345,9 +343,8 @@ routed by rules; the ticket shows the fallback method.
 \section{Limitations and Ethics}
 
 All evaluation data so far is synthetic and written by the team, so results on real complaints may be lower; real
-complaints are being collected with consent, anonymised and reported separately \pending{(pending)}. The taxonomy,
-SLA values and SOPs are samples to be confirmed with the complaint office
-\inputneeded{complaint office confirmation}. Critical-urgency recall and cross-language duplicate recall are below
+complaints with consent and anonymisation are future work and would be reported separately. The taxonomy,
+SLA values and SOPs are samples that a complaint office would have to confirm. Critical-urgency recall and cross-language duplicate recall are below
 what a production system needs. The promise guard is pattern-based and can miss a paraphrased promise. Triage sends
 every complaint, including those later found to be sensitive, to an external LLM provider, because the LLM is one of
 the two sensitivity detectors; an institution that cannot accept this can point the system at a local
