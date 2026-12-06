@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Analytics - GrievanceDesk{% endblock %}
 {% block content %}
+<style>
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tscroll table { min-width:520px; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  tr.total td { font-weight:600; }
+</style>
 <h1>Analytics</h1>
 <p class="muted">Confidential complaints are excluded ({{ a.sensitive_count }} handled separately by the confidential cases officer).</p>
 <p><a href="/analytics/weekly-report">Weekly report (last full week, printable / Markdown) &rarr;</a></p>
@@ -10,23 +16,74 @@
   <div class="stat"><div class="n">{{ a.by_status.get(s, 0) }}</div><div class="l">{{ s }}</div></div>{% endfor %}
   <div class="stat"><div class="n">{{ a.auto_routed }}/{{ a.reviewed }}</div><div class="l">Auto-routed / reviewed</div></div>
 </div>
+<div class="card">
+  <h2>Complaints per week (last {{ trends.weeks|length }} weeks)</h2>
+  <p class="muted">ISO weeks (Monday–Sunday, Pakistan time), counted by submission date. The current week is still running.</p>
+  {% if trends.total %}
+  <div class="tscroll"><table>
+    <tr><th>Week</th><th>Dates</th><th class="num">Complaints</th><th></th><th class="num">vs previous week</th></tr>
+    {% for w in trends.weeks %}<tr><td>{{ w.week }}{% if w.partial %} <span class="pill">so far</span>{% endif %}</td>
+      <td class="muted">{{ w.start[5:] }} to {{ w.end[5:] }}</td><td class="num">{{ w.total }}</td>
+      <td style="width:35%">{% if w.total %}<div class="bar" style="width:{{ 100 * w.total / trends.max }}%"></div>{% endif %}</td>
+      <td class="num">{{ ('+' if w.change > 0 else '') ~ w.change }}{% if w.change_pct is not none %} <span class="muted">({{ '%+.0f'|format(w.change_pct) }}%)</span>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+  <h2 style="margin-top:14px">By category per week</h2>
+  <div class="tscroll"><table>
+    <tr><th>Category</th>{% for w in trends.weeks %}<th class="num">{{ w.week[5:] }}</th>{% endfor %}<th class="num">Total</th><th class="num">Change</th></tr>
+    {% for c in trends.categories %}<tr><td>{{ c.category }}</td>
+      {% for n in c.counts %}<td class="num"{% if n %} style="background:rgba(47,91,211,{{ '%.2f'|format(0.08 + 0.4 * n / trends.cat_max) }})"{% endif %}>{{ n if n else '·' }}</td>{% endfor %}
+      <td class="num">{{ c.total }}</td><td class="num">{{ ('+' if c.change > 0 else '') ~ c.change }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="muted">Change = this week so far minus last week.</p>
+  {% else %}<p class="muted">No complaints were submitted in the last {{ trends.weeks|length }} weeks.</p>{% endif %}
+</div>
 <div class="two">
   <div class="card">
     <h2>By department</h2>
     {% set mx = (a.by_dept|map(attribute='total')|max) if a.by_dept else 1 %}
-    <table><tr><th>Department</th><th>Volume</th><th></th><th>Overdue</th><th>Escalated</th><th>Avg resolution (h)</th></tr>
+    <div class="tscroll"><table><tr><th>Department</th><th>Volume</th><th></th><th>Overdue</th><th>Escalated</th><th>Avg resolution (h)</th></tr>
     {% for d in a.by_dept %}<tr><td>{{ d.name }}</td><td>{{ d.total }}</td><td style="width:30%"><div class="bar" style="width:{{ 100*d.total/mx }}%"></div></td>
-      <td>{{ d.overdue }}</td><td>{{ d.escalated }}</td><td>{{ d.avg_resolution_h if d.avg_resolution_h is not none else '—' }}</td></tr>{% endfor %}</table>
+      <td>{{ d.overdue }}</td><td>{{ d.escalated }}</td><td>{{ d.avg_resolution_h if d.avg_resolution_h is not none else '—' }}</td></tr>{% endfor %}</table></div>
   </div>
   <div class="card">
     <h2>Most reported locations</h2>
     <table>{% for l, n in a.top_locations %}<tr><td>{{ l }}</td><td>{{ n }}</td></tr>{% else %}<tr><td class="muted">No data</td></tr>{% endfor %}</table>
   </div>
 </div>
+<div class="card">
+  <h2>Recurring locations (last 30 days)</h2>
+  <p class="muted">Places with 2 or more complaints submitted in the last 30 days. Place names are compared ignoring case, punctuation, word order and filler words.</p>
+  {% if recurring %}
+  <div class="tscroll"><table>
+    <tr><th>Location</th><th class="num">Complaints</th><th class="num">Open</th><th>Categories</th><th class="num">Linked issues</th><th>Last report (UTC)</th></tr>
+    {% for x in recurring %}<tr><td>{{ x.location }}</td><td class="num">{{ x.count }}</td><td class="num">{{ x.open }}</td>
+      <td>{% for c, n in x.categories %}{{ c }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="num">{{ x.issues }}</td><td>{{ x.last_seen[:16].replace('T', ' ') }}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No location had 2 or more complaints in the last 30 days.</p>{% endif %}
+</div>
+<div class="card">
+  {% set o = resolution.overall %}
+  <h2>Resolution time by department</h2>
+  {% if resolution.departments %}
+  <div class="tscroll"><table>
+    <tr><th>Department</th><th class="num">Resolved</th><th class="num">Median h</th><th class="num">90th pct h</th><th class="num">Median h from assignment</th><th class="num">Within SLA</th><th class="num">Open overdue</th></tr>
+    {% for d in resolution.departments %}<tr><td>{{ d.name }}</td><td class="num">{{ d.resolved }}</td>
+      <td class="num">{{ d.median_h if d.median_h is not none else '—' }}</td><td class="num">{{ d.p90_h if d.p90_h is not none else '—' }}</td>
+      <td class="num">{{ d.median_from_assign_h if d.median_from_assign_h is not none else '—' }}</td>
+      <td class="num">{{ d.sla_pct ~ '%' if d.sla_pct is not none else '—' }}</td><td class="num">{{ d.overdue }}</td></tr>{% endfor %}
+    <tr class="total"><td>All departments</td><td class="num">{{ o.resolved }}</td>
+      <td class="num">{{ o.median_h if o.median_h is not none else '—' }}</td><td class="num">{{ o.p90_h if o.p90_h is not none else '—' }}</td>
+      <td class="num">{{ o.median_from_assign_h if o.median_from_assign_h is not none else '—' }}</td>
+      <td class="num">{{ o.sla_pct ~ '%' if o.sla_pct is not none else '—' }}</td><td class="num">{{ o.overdue }}</td></tr>
+  </table></div>
+  {% else %}<p class="muted">No complaints have been resolved yet and none are overdue.</p>{% endif %}
+  <p class="muted">{{ resolution.definition }}</p>
+</div>
 <div class="two">
   <div class="card">
     <h2>Recurring issues (linked duplicates)</h2>
-    <table>{% for i in a.issues %}<tr><td>#{{ i.id }}</td><td>{{ i.title }}</td><td>{{ i.location or '' }}</td><td>{{ i.n }} reports</td><td>{{ i.status }}</td></tr>{% else %}<tr><td class="muted">No recurring issues yet</td></tr>{% endfor %}</table>
+    <div class="tscroll"><table>{% for i in a.issues %}<tr><td>#{{ i.id }}</td><td>{{ i.title }}</td><td>{{ i.location or '' }}</td><td>{{ i.n }} reports</td><td>{{ i.status }}</td></tr>{% else %}<tr><td class="muted">No recurring issues yet</td></tr>{% endfor %}</table></div>
   </div>
   <div class="card">
     <h2>By category / language</h2>
@@ -39,7 +96,7 @@
   <p class="muted">Used to measure live AI accuracy and find recurring errors. Accuracy here = share of triaged complaints whose field was never corrected ({{ corr.triaged }} triaged).</p>
   <div class="row">{% for f, acc in corr.accuracy.items() %}<div class="stat"><div class="n">{{ acc }}%</div><div class="l">{{ f }} accuracy</div></div>{% else %}<p class="muted">No corrections yet.</p>{% endfor %}</div>
   {% if corr.pairs %}<h2 style="margin-top:12px">Most frequent corrections</h2>
-  <table><tr><th>Field</th><th>AI said</th><th>Staff changed to</th><th>Times</th></tr>
-  {% for (f, ai, new), n in corr.pairs %}<tr><td>{{ f }}</td><td>{{ ai }}</td><td>{{ new }}</td><td>{{ n }}</td></tr>{% endfor %}</table>{% endif %}
+  <div class="tscroll"><table><tr><th>Field</th><th>AI said</th><th>Staff changed to</th><th>Times</th></tr>
+  {% for (f, ai, new), n in corr.pairs %}<tr><td>{{ f }}</td><td>{{ ai }}</td><td>{{ new }}</td><td>{{ n }}</td></tr>{% endfor %}</table></div>{% endif %}
 </div>
 {% endblock %}

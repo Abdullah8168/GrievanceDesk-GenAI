@@ -304,7 +304,10 @@ def _analytics_user(request: Request) -> dict:
 @app.get("/analytics", response_class=HTMLResponse)
 def analytics_page(request: Request):
     user = _analytics_user(request)
-    return render(request, "analytics.html", {"a": analytics.summary(), "corr": analytics.corrections_report()}, user)
+    return render(request, "analytics.html", {"a": analytics.summary(), "corr": analytics.corrections_report(),
+                                              "trends": analytics.weekly_trends(),
+                                              "recurring": analytics.recurring_locations(),
+                                              "resolution": analytics.resolution_by_department()}, user)
 
 
 @app.get("/analytics/weekly-report", response_class=HTMLResponse)
