@@ -108,6 +108,72 @@ def recurring_locations(days: int = 30, min_count: int = 2, now: datetime | None
     return sorted(out, key=lambda x: (-x["count"], -x["open"], x["location"]))
 
 
+RESOLUTION_DEFINITION = (
+    "Resolution time = resolved_at - created_at: from submission to the latest RESOLVED transition, in calendar hours "
+    "(time spent reopened counts). 'From assignment' starts at dept_assigned_at, the latest (re)assignment to the "
+    "department. SLA met = resolved_at on or before sla_due, the deadline in force when it was resolved (pauses while "
+    "awaiting the complainant already extend it). Overdue = still open in an SLA state (pending review, assigned, in "
+    "progress, reopened) and past sla_due or escalated (sla_level >= 2), as of now.")
+
+
+def _dept(c: dict) -> str:
+    return c["department"] or c["recommended_department"] or "unrouted"
+
+
+def _percentile(values: list[float], p: float) -> float | None:
+    """Linearly interpolated percentile, p in [0, 1]; None for an empty list."""
+    if not values:
+        return None
+    s = sorted(values)
+    k = (len(s) - 1) * p
+    lo = int(k)
+    hi = min(lo + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+def _round(v: float | None) -> float | None:
+    return round(v, 1) if v is not None else None
+
+
+def _resolution_stats(rows: list[dict]) -> dict:
+    sub = [max(0.0, _hours(r["created_at"], r["resolved_at"])) for r in rows]
+    asg = [max(0.0, _hours(r["dept_assigned_at"], r["resolved_at"])) for r in rows if r["dept_assigned_at"]]
+    with_due = [r for r in rows if r["sla_due"]]
+    met = sum(_dt(r["resolved_at"]) <= _dt(r["sla_due"]) for r in with_due)
+    return {"resolved": len(rows), "median_h": _round(_percentile(sub, 0.5)), "p90_h": _round(_percentile(sub, 0.9)),
+            "median_from_assign_h": _round(_percentile(asg, 0.5)), "sla_met": met, "sla_late": len(with_due) - met,
+            "sla_pct": round(100 * met / len(with_due), 1) if with_due else None}
+
+
+def resolution_by_department(start: datetime | None = None, end: datetime | None = None,
+                             now: datetime | None = None) -> dict:
+    """Median / 90th percentile resolution time, SLA compliance and open overdue count per department, for
+    non-confidential complaints resolved in [start, end) (all time by default). See RESOLUTION_DEFINITION."""
+    now = now or datetime.now(UTC)
+    where, params = "sensitive = 0 AND resolved_at IS NOT NULL", []
+    if start:
+        where, params = where + " AND resolved_at >= ?", params + [_iso(start)]
+    if end:
+        where, params = where + " AND resolved_at < ?", params + [_iso(end)]
+    resolved = db.query("SELECT department, recommended_department, created_at, dept_assigned_at, resolved_at, sla_due "
+                        f"FROM complaints WHERE {where}", tuple(params))
+    placeholders = ",".join("?" * len(lifecycle.ACTIVE_SLA_STATES))
+    active = db.query("SELECT department, recommended_department, sla_due, sla_level FROM complaints "
+                      f"WHERE sensitive = 0 AND status IN ({placeholders})", tuple(lifecycle.ACTIVE_SLA_STATES))
+    by_dept, overdue = defaultdict(list), Counter()
+    for r in resolved:
+        by_dept[_dept(r)].append(r)
+    for r in active:
+        if (r["sla_due"] and _dt(r["sla_due"]) < now) or (r["sla_level"] or 0) >= 2:
+            overdue[_dept(r)] += 1
+    deps = config.departments()
+    rows = [{"key": k, "name": deps.get(k, {}).get("name", k), **_resolution_stats(by_dept[k]), "overdue": overdue[k]}
+            for k in set(by_dept) | set(overdue)]
+    rows.sort(key=lambda d: (-d["resolved"], -d["overdue"], d["name"]))
+    return {"departments": rows, "overall": {**_resolution_stats(resolved), "overdue": sum(overdue.values())},
+            "definition": RESOLUTION_DEFINITION}
+
+
 def summary() -> dict:
     rows = db.list_complaints("sensitive = 0", limit=100000)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
