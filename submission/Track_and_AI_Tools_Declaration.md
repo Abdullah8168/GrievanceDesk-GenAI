@@ -1,4 +1,4 @@
-# AI-4009 Generative AI - Assignment 3 Declarations
+# AI-4009 Generative AI - Assignment 4 Declarations
 
 **Project:** GrievanceDesk - AI-Powered Complaint Triage and Routing Platform for Universities
 **Group:** Abdullah Tahir (21i-0708), Abdullah Shoaib (21i-0645)
@@ -7,30 +7,43 @@
 
 ## 1. Track declaration
 
-We declare that our project follows the **Pure Product** track, as stated in our approval request and confirmed by Dr. Akhtar Jamil in
-his feedback email of 24 Nov 2026, which asks us to "proceed with the project after incorporating the suggested
-improvements". His email is attached as evidence of approval.
+We declare that our project follows the **Pure Product** track, as approved by Dr. Akhtar Jamil for Assignment 3.
+Our track evidence is the system demonstration paper, the product evaluation report and the product documents
+(PRD, API documentation, user guide with deployment runbook).
 
 ## 2. AI tools declaration
 
+### Tools used to build the product and write the documents
+
 | Tool | Used for |
 |---|---|
-| Claude (Anthropic), via Claude Code | Brainstorming the project idea; drafting the approval email and this proposal; generating, refactoring and debugging code; writing functional tests; generating synthetic evaluation data (complaints, duplicate pairs, injection attacks) |
-| Groq API: `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | Inside the product: complaint triage, routing agent (tool calling), RAG reply drafting, LLM-judge in evaluation |
-| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Inside the product: multilingual embeddings for duplicate linking and retrieval |
+| Claude (Anthropic), via Claude Code | Generating, refactoring and debugging code; Docker, CI/CD and deployment configuration; observability integration; writing functional tests; generating synthetic evaluation data (complaints, routing and drafting cases, prompt-injection and noisy inputs); drafting the documentation, the demonstration paper, the product evaluation report, the pitch outline and this declaration |
 
-Both members reviewed the generated code, ran the application, the 28 functional tests and the evaluation
-ourselves, checked the synthetic data labels against our labelling guideline, and can explain every component of
-the system.
+### AI models used inside the product
+
+| Model / service | Used for |
+|---|---|
+| `gpt-oss-120b` and `gpt-oss-20b` through an OpenAI-compatible API (Groq during development and Assignment 3 evaluation; Cerebras for the deployed product) | Complaint triage, routing agent (tool calling), RAG reply drafting, LLM judge in the evaluation |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Multilingual embeddings for duplicate linking and SOP retrieval (TF-IDF fallback on the free host) |
+| Langfuse Cloud | Tracing of model and tool calls (model, prompt version, latency, tokens, cost, errors); not a generative tool |
+
+### How we used and checked the generated work
+
+- Both members reviewed every change through pull requests, ran the application, the functional tests and the
+  evaluation, and can explain every component.
+- Synthetic evaluation data was checked against `docs/labelling_guideline.md`; evaluation numbers in our
+  documents come only from our own runs (`results/`), never from the AI tool.
+- Human evaluation ratings were given by people, not by an AI model; the LLM judge was compared against them.
+- Market size, pricing and the funding ask in the pitch are our own proposals and are labelled as such.
 
 ## 3. Contribution statement
 
-Both members contributed equally to Assignment 3, each owning complete components and reviewing the other's.
+Both members contributed to Assignment 4, each owning complete components and reviewing the other's work.
 
 | Member | Components owned |
 |---|---|
-| Abdullah Tahir (21i-0708), AI lead | Multilingual triage and safety layer; duplicate/related linking; RAG reply assistant and promise guard; evaluation script and results; proposal sections 2, 5-8, 13 |
-| Abdullah Shoaib (21i-0645), product lead | Lifecycle and access control; complaint portal and tracking page; email threading and safeguards; SLA engine; staff console and analytics; functional tests; Docker setup; proposal sections 3-4, 9-12 |
-| Both | Routing agent; evaluation datasets and labelling guideline |
+| Abdullah Tahir (21i-0708), AI lead | Triage, safety layer and prompt fixes; duplicate linking; RAG reply assistant; extended evaluation sets, robustness and injection tests; human evaluation and judge agreement; AI card; evaluation sections of the paper and report |
+| Abdullah Shoaib (21i-0645), product lead | Deployment (Docker, Render), CI/CD pipeline, Langfuse observability, configuration and secrets hardening; analytics trends and weekly report; PRD, API documentation, user guide and runbook, architecture document; investor pitch and Lean Canvas |
+| Both | Routing agent; demonstration paper; product evaluation report; demo and viva preparation |
 
 Signed: Abdullah Tahir (21i-0708) ______________   Abdullah Shoaib (21i-0645) ______________
