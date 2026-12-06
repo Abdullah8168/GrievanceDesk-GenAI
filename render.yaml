@@ -1,0 +1,35 @@
+# Render Blueprint for the public demo (free plan, 512 MB RAM).
+# The multilingual embedding model does not fit in 512 MB, so this deployment uses the TF-IDF fallback for
+# duplicate linking and SOP retrieval (EMBEDDINGS_ENABLED=false). Secrets marked sync: false are entered in the
+# Render dashboard and never stored in the repository.
+services:
+  - type: web
+    name: grievancedesk
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false          # deployed by the Deploy workflow after CI passes on main
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_SEED
+        value: "true"
+      - key: EMBEDDINGS_ENABLED
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false

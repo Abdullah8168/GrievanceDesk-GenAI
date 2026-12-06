@@ -15,9 +15,13 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Bake the multilingual embedding model into the image so start-up needs no download.
+# Bake the multilingual embedding model into the image so start-up needs no download. Hosts too small for the
+# model (EMBEDDINGS_ENABLED=false, passed as a build argument) skip it and use the TF-IDF fallback.
 ARG EMBED_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBED_MODEL}')"
+ARG EMBEDDINGS_ENABLED=true
+RUN if [ "$EMBEDDINGS_ENABLED" = "true" ]; then \
+      python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBED_MODEL}')"; \
+    fi
 
 COPY --chown=appuser:appuser . .
 RUN mkdir -p /app/var/uploads && chown -R appuser:appuser /app/var /app/.cache
