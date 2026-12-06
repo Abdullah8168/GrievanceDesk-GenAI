@@ -1,9 +1,9 @@
 name: Deploy
 
-# Deploys main to the Hugging Face Space after CI has passed on it.
-# Requires the repository secret HF_TOKEN (write access) and the repository variable HF_SPACE_ID
-# (for example "user/grievancedesk"). Runtime secrets such as LLM_API_KEY and SECRET_KEY are set in the
-# Space settings, never here.
+# Deploys main after CI has passed on it, to every target that is configured:
+# - Render (render.yaml): repository secret RENDER_DEPLOY_HOOK_URL (the service's deploy hook).
+# - Hugging Face Space (Docker Spaces need a PRO plan): repository secret HF_TOKEN and variable HF_SPACE_ID.
+# Runtime secrets such as LLM_API_KEY and SECRET_KEY are set on the host, never here.
 on:
   workflow_run:
     workflows: [CI]
@@ -57,3 +57,23 @@ jobs:
           pip install "huggingface_hub>=0.24"
           cp deploy/huggingface/README.md README.md
           python deploy/huggingface/upload_space.py
+
+  render:
+    name: Trigger Render deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Call the Render deploy hook
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL secret is not set; skipping Render deployment."
+            exit 0
+          fi
+          curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&ref=${DEPLOY_SHA}" > /dev/null
+          echo "Render deploy triggered for ${DEPLOY_SHA}"
