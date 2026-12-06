@@ -237,8 +237,9 @@ def weekly_report_markdown(r: dict) -> str:
              "## Totals", "",
              f"- Complaints submitted: {r['total']} (previous week {r['prev_total']}, {_signed(r['change'])})",
              f"- Still open from this week: {r['open']}",
-             f"- Resolved during the week: {o['resolved']} (median {_md(o['median_h'])} h, "
-             f"90th percentile {_md(o['p90_h'])} h, SLA met {_md(o['sla_pct'])}%)",
+             f"- Resolved during the week: {o['resolved']}" + (
+                 f" (median {o['median_h']} h, 90th percentile {o['p90_h']} h, SLA met {_md(o['sla_pct'])}%)"
+                 if o["resolved"] else ""),
              f"- Open and overdue now: {o['overdue']}",
              f"- New recurring locations: {len(r['new_recurring'])}", "",
              "## By category", "", *_md_table(["Category", "Complaints"], r["by_category"]),
